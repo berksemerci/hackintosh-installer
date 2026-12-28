@@ -2,9 +2,12 @@
 use serde_json::{Value, json};
 use std::{error::Error, fs, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+mod advisor;
 mod compat;
 mod config;
 mod graphics;
+#[cfg(feature = "gui")]
+mod gui;
 mod package;
 mod platform;
 use graphics::Version;
@@ -24,7 +27,12 @@ $devices = @(Get-CimInstance Win32_PnPEntity -Filter "PNPDeviceID LIKE 'PCI%'" |
 })
 $disks = try { @(Get-CimInstance Win32_DiskDrive | ForEach-Object { if ($_.Model) { $_.Model.Trim() } }) } catch { $null }
 $chassis=try { (Get-CimInstance Win32_SystemEnclosure | Select-Object -First 1).ChassisTypes[0] } catch { $null }
-@{chassis_type=$chassis; disks=if ($null -eq $disks) { $null } else { ,@($disks) }; cpu=(Get-CimInstance Win32_Processor | Select-Object -First 1).Name; board=(Get-CimInstance Win32_BaseBoard | Select-Object -First 1).Product; pci=$devices} | ConvertTo-Json -Depth 4 -Compress
+$cpu=Get-CimInstance Win32_Processor | Select-Object -First 1
+$board=Get-CimInstance Win32_BaseBoard | Select-Object -First 1
+$ram=try { (Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum } catch { $null }
+$bios=try { (Get-CimInstance Win32_BIOS | Select-Object -First 1).SMBIOSBIOSVersion } catch { $null }
+$storage=try { @(Get-CimInstance Win32_DiskDrive | ForEach-Object { @{model=$_.Model;bytes=$_.Size;firmware=$_.FirmwareRevision} }) } catch { $null }
+@{cores=$cpu.NumberOfCores;threads=$cpu.NumberOfLogicalProcessors;memory_bytes=$ram;board_vendor=$board.Manufacturer;bios=$bios;disk_details=@($storage);chassis_type=$chassis; disks=if ($null -eq $disks) { $null } else { ,@($disks) }; cpu=$cpu.Name; board=$board.Product; pci=$devices} | ConvertTo-Json -Depth 4 -Compress
 "#;
     let out = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
@@ -41,6 +49,7 @@ fn scan() -> Result<Value> {
 }
 #[cfg(any(test, target_os = "linux"))]
 fn scan_linux(root: &Path) -> Result<Value> {
+    use std::path::PathBuf;
     let cpuinfo = fs::read_to_string(root.join("proc/cpuinfo"))?;
     let cpu = cpuinfo
         .lines()
@@ -60,18 +69,49 @@ fn scan_linux(root: &Path) -> Result<Value> {
         };
         devices.push(json!({"id":format!("{}:{}",read("vendor")?,read("device")?),"class":read("class")?.get(..4).ok_or("PCI class")?}));
     }
-    let disks = fs::read_dir(root.join("sys/block")).ok().map(|entries| {
+
+    let read_text = |p: PathBuf| fs::read_to_string(p).ok().map(|s| s.trim().to_string());
+    let vendor = read_text(root.join("sys/class/dmi/id/board_vendor"));
+    let bios = read_text(root.join("sys/class/dmi/id/bios_version"));
+    let memory = read_text(root.join("proc/meminfo")).and_then(|s| {
+        s.lines()
+            .find(|l| l.starts_with("MemTotal:"))?
+            .split_whitespace()
+            .nth(1)?
+            .parse::<u64>()
+            .ok()?
+            .checked_mul(1024)
+    });
+    let number = |key: &str| {
+        cpuinfo
+            .lines()
+            .filter_map(|l| l.split_once(':'))
+            .find(|(k, _)| k.trim() == key)
+            .and_then(|(_, v)| v.trim().parse::<u32>().ok())
+    };
+    let disk_details = fs::read_dir(root.join("sys/block")).ok().map(|entries| {
         entries
             .flatten()
-            .filter_map(|entry| fs::read_to_string(entry.path().join("device/model")).ok())
-            .map(|m| m.trim().to_owned())
-            .filter(|m| !m.is_empty())
+            .filter_map(|entry| {
+                let path = entry.path();
+                let model = read_text(path.join("device/model")).filter(|m| !m.is_empty())?;
+                let size = read_text(path.join("size"))
+                    .and_then(|s| s.parse::<u64>().ok()?.checked_mul(512));
+                let firmware = read_text(path.join("device/firmware_rev"))
+                    .or_else(|| read_text(path.join("device/rev")));
+                Some(json!({"model":model,"bytes":size,"firmware":firmware}))
+            })
             .collect::<Vec<_>>()
     });
+    let disks = disk_details
+        .as_ref()
+        .map(|a| a.iter().map(|d| &d["model"]).collect::<Vec<_>>());
     let chassis = fs::read_to_string(root.join("sys/class/dmi/id/chassis_type"))
         .ok()
         .and_then(|v| v.trim().parse::<u8>().ok());
-    Ok(json!({"chassis_type":chassis,"cpu":cpu,"board":board.trim(),"pci":devices,"disks":disks}))
+    Ok(
+        json!({"cores":number("cpu cores"),"threads":number("siblings"),"memory_bytes":memory,"bios":bios,"board_vendor":vendor,"disk_details":disk_details,"chassis_type":chassis,"cpu":cpu,"board":board.trim(),"pci":devices,"disks":disks}),
+    )
 }
 
 #[cfg(test)]
@@ -80,6 +120,12 @@ fn plan(hw: &Value) -> Result<Value> {
 }
 
 fn evaluate(hw: &Value, target: Option<Version>) -> Result<Value> {
+    let mut plan = analyze_profile(hw, target)?;
+    plan["advice"] = advisor::advice(hw, &plan)?;
+    Ok(plan)
+}
+
+fn analyze_profile(hw: &Value, target: Option<Version>) -> Result<Value> {
     let mut graphics = vec![];
     let pci = hw["pci"]
         .as_array()
@@ -123,7 +169,18 @@ fn evaluate(hw: &Value, target: Option<Version>) -> Result<Value> {
         match (class, id) {
             ("0403", _) => notes.push("AppleALC için ses codec ve layout-id doğrulanmalı."),
             _ if class.starts_with("03") => {
-                let (row, select, note) = graphics::assess(id, target);
+                let (mut row, select, mut note) = graphics::assess(id, target);
+                row["name"] = dev["name"].clone();
+                if id == "10de:2d05"
+                    || (id.starts_with("10de:")
+                        && dev["name"]
+                            .as_str()
+                            .is_some_and(|n| n.to_ascii_uppercase().contains("RTX")))
+                {
+                    note = "GeForce RTX için macOS grafik hızlandırma sürücüsü yok.";
+                    row["status"] = json!("unsupported");
+                    row["note"] = json!(note);
+                }
                 if select {
                     names.push("WhateverGreen");
                 }
@@ -161,7 +218,11 @@ fn evaluate(hw: &Value, target: Option<Version>) -> Result<Value> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
 
-    const HELP: &str = "hackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]";
+    #[cfg(feature = "gui")]
+    if args.is_empty() || args == ["gui"] {
+        return gui::run();
+    }
+    const HELP: &str = "hackintosh-installer gui (GUI özelliğiyle)\nhackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]";
     let (args, mut target) = match args.as_slice() {
         [rest @ .., flag, v] if flag == "--macos" => (rest, Some(Version::parse(v)?)),
         other => (other, None),

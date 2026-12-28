@@ -1,8 +1,25 @@
 # Hackintosh Installer
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. Deneysel 0.5 sürümü donanımı tarar, aday paketleri listeler ve ayrı bir klasörde EFI taslağı oluşturur.
+Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.6 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
 
 **Bu taslağı doğrudan önyükleme için kullanmayın.** Proje macOS görüntüsü indirmez, USB biçimlendirmez, sistem EFI bölümünü bağlamaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
+
+![Örnek Z390 ve RX 6600 XT profiliyle grafik arayüz](docs/wizard.png)
+
+## Grafik arayüz
+
+Derlenmiş uygulamayı çift tıklayarak veya `hackintosh-installer gui` ile açın. Argümansız çalıştırma da sihirbazı başlatır. Grafik arayüz Rust, egui ve eframe kullanır. Linux için X11 veya Wayland masaüstü ve OpenGL gerekir. Klasör seçiminde masaüstü portalı kullanılır. Tam yolu elle de girebilirsiniz.
+
+1. **Donanım** ekranı işlemci çekirdeklerini, iş parçacıklarını, RAM kapasitesini, anakartı, BIOS sürümünü, grafik ve ağ kartlarını, disk boyutlarını ve firmware bilgisini sistemin sunduğu ölçüde gösterir. PCI aygıtlarını model, sınıf veya kimliğe göre arayabilirsiniz.
+2. **Uyumluluk** ekranı [engelleri ve çözüm önerilerini](docs/compatibility.png) listeler. Sürüm satırının üzerine gelerek gerekçesini görün. Hedefi seçebilir veya tam sürüm girebilirsiniz. Seçim değiştiğinde paketler, SSDT ve SMBIOS yeniden değerlendirilir.
+3. **EFI planı** ekranında paket sürümlerini ve etkin tabloları kontrol edin. Ana klasörü seçip taslak uyarısını onaylayın. Hazırlama sırasında GitHub üzerinden indirme yapılır. Var olan EFI-draft dizini korunur ve gerekirse yeni dizine numara eklenir.
+4. **Sonuç** ekranından doğrulanan taslağın klasörünü açın. Raporu kaydet seçeneği donanım bilgisi içeren JSON dosyasını yeni bir dosyaya yazar.
+
+### Sürüm önerisi nasıl çalışır?
+
+`advice.versions` tablosu High Sierra 10.13.6 ile Tahoe 26.0 arasında dokuz referans sürümünü değerlendirir. İşlemci sınırları, uygun grafik adayı, hedefle eşleşen SMBIOS profili ve bilinen depolama riskleri dikkate alınır. En yeni aday veya koşullu hedef seçilir. Koşullu öneriler işlemci yamaları gibi ek işlemler gerektirir. Tahoe, kext ve platform doğrulaması için elle incelemeye bırakılır. Sürümler karşılaştırma noktalarıdır. En son güvenlik güncellemesini belirtmez.
+
+Grafik hızlandırması için bir aday yoksa, SMBIOS seçilemiyorsa, RAID riski varsa veya taranan disklerin tümü riskli görünüyorsa otomatik seçim yapılmaz. Örneğin RTX ve UHD 770 bulunan sistemde sürümü değiştirmek grafik desteği sağlamaz. İnceleme için yine de elle hedef seçilebilir. `advice.recommended` genel öneriyi, `advice.status` mevcut hedefin durumunu ve `advice.findings` gerekçelerle çözüm adımlarını içerir. Tarama tüm modelleri kapsamaz. Sonuçlar gerçek önyükleme testi yerine geçmez.
 
 ## Kullanım
 
@@ -10,11 +27,14 @@ Güncel kararlı Rust ve Cargo gerekir. Windows'ta Windows PowerShell ve CIM, Li
 
 ~~~sh
 cargo build --release --locked
+cargo run --release --locked -- gui
 cargo run --release --locked -- scan
 cargo run --release --locked -- prepare EFI-draft --macos 12.1
 cargo run --release --locked -- analyze EFI-draft/draft/report.json --macos 13.0
 cargo run --release --locked -- validate EFI-draft/draft/EFI/OC/config.plist
 ~~~
+
+Grafik bağımlılıkları olmadan yalnızca CLI derlemek için `cargo build --release --locked --no-default-features` kullanın.
 
 Derlenmiş uygulamayı Windows'ta `target\release\hackintosh-installer.exe`, Linux'ta `./target/release/hackintosh-installer` yolundan aynı alt komutlarla çalıştırabilirsiniz.
 

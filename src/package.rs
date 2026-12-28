@@ -71,6 +71,10 @@ fn extract(name: &str, bytes: &[u8], root: &Path) -> Result<()> {
 }
 
 pub fn prepare(plan: &Value, root: &Path) -> Result<()> {
+    prepare_with(plan, root, |_| {})
+}
+
+pub fn prepare_with(plan: &Value, root: &Path, progress: impl Fn(&str)) -> Result<()> {
     if std::env::consts::ARCH != "x86_64" {
         return Err("Yalnız x86_64 destekleniyor".into());
     }
@@ -80,6 +84,7 @@ pub fn prepare(plan: &Value, root: &Path) -> Result<()> {
     fs::write(draft.join("report.json"), serde_json::to_vec_pretty(plan)?)?;
     let mut archive = None;
     for (name, entry) in plan["packages"].as_object().ok_or("Katalog")? {
+        progress(&format!("{name} indiriliyor ve doğrulanıyor…"));
         eprintln!("{name} {}", entry["version"]);
         let bytes = download(entry)?;
         extract(name, &bytes, &draft)?;
@@ -87,6 +92,7 @@ pub fn prepare(plan: &Value, root: &Path) -> Result<()> {
             archive = Some(bytes);
         }
     }
+    progress("ACPI, SMBIOS ve config.plist hazırlanıyor…");
     finish(
         plan,
         root,

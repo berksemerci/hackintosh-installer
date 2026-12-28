@@ -13,6 +13,7 @@ jobs:
       - run: rustup update stable --no-self-update
       - run: cargo +stable fmt --check
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
+      - run: cargo +stable test --locked --no-default-features
       - run: cargo +stable test --locked
       - run: cargo +stable run --locked -- scan
       - name: Test generated configurations with the pinned ocvalidate
