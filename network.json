@@ -1,0 +1,21 @@
+{
+  "0200": [
+    {"model":"RTL8125","ids":["10ec:8125"],"kext":"LucyRTL8125Ethernet","note":"RTL8125B revizyonunu kontrol edin. Diğer revizyonlarda sürücü seçimini doğrulayın."},
+    {"model":"RTL8111/8168","ids":["10ec:8168"],"kext":"RealtekRTL8111","note":"Denetleyici revizyonu ve hedef sürüm için RealtekRTL8111 desteğini kontrol edin."},
+    {"model":"82579","ids":["8086:1502","8086:1503"],"kext":"IntelMausi"},
+    {"model":"I217","ids":["8086:153a","8086:153b"],"kext":"IntelMausi"},
+    {"model":"I218","ids":["8086:1559","8086:155a","8086:15a0","8086:15a1","8086:15a2","8086:15a3"],"kext":"IntelMausi"},
+    {"model":"I219","ids":["8086:156f","8086:1570","8086:15b7","8086:15b8","8086:15d7","8086:15d8","8086:15e3","8086:15d6"],"kext":"IntelMausi"},
+    {"model":"I225-V","ids":["8086:15f3"],"note":"I225-V için macOS sürümüne göre DeviceProperties ve sürücü seçimini kontrol edin."},
+    {"model":"I226-V","ids":["8086:125c"],"note":"AppleIGC desteğini ve VT-d ayarlarını kontrol edin."}
+  ],
+  "0280": [
+    {"model":"Intel AX200","ids":["8086:2723"],"kext":"itlwm"},
+    {"model":"Intel AX210 / AX1675","ids":["8086:2725"],"kext":"itlwm"},
+    {"model":"Intel Wireless 8260","ids":["8086:24f3","8086:24f4"],"kext":"itlwm"},
+    {"model":"Intel Wireless 8265 / 8275","ids":["8086:24fd"],"kext":"itlwm"},
+    {"model":"Intel Wireless 9x6x","ids":["8086:2526"],"kext":"itlwm"},
+    {"model":"Broadcom BCM4360","ids":["14e4:43a0"],"note":"Kartın alt modelini ve hedef macOS sürümünde Broadcom desteğini doğrulayın."},
+    {"model":"Broadcom BCM43602","ids":["14e4:43ba"],"note":"Kartın alt modelini ve hedef macOS sürümünde Broadcom desteğini doğrulayın."}
+  ]
+}

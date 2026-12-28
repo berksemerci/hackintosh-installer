@@ -33,5 +33,17 @@
     "sha256": "53967d7dcfaab01023a33df2e969a89522f13d6654a6a56ac4711b62dabf3ab8",
     "url": "https://github.com/acidanthera/Lilu/releases/download/1.7.2/Lilu-1.7.2-RELEASE.zip",
     "version": "1.7.2"
+  },
+  "IntelMausi": {
+    "version": "1.0.8",
+    "url": "https://github.com/acidanthera/IntelMausi/releases/download/1.0.8/IntelMausi-1.0.8-RELEASE.zip",
+    "hash_source": "local SHA-256 of upstream release",
+    "sha256": "cc02ea7e972ead536a51e5f6725e79f121026dbf36a766e97044ef2483fd29bc"
+  },
+  "itlwm": {
+    "version": "v2.3.0",
+    "url": "https://github.com/OpenIntelWireless/itlwm/releases/download/v2.3.0/itlwm_v2.3.0_stable.kext.zip",
+    "hash_source": "local SHA-256 of upstream release",
+    "sha256": "31ed2e5b4bca92645bfab0a397a1f50212c72a04ea15591c061fe74233e4f82b"
   }
 }

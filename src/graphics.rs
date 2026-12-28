@@ -6,6 +6,9 @@ use serde_json::{Value, json};
 pub struct Version(u16, u16, u16);
 
 impl Version {
+    pub fn major(self) -> u16 {
+        self.0
+    }
     pub fn parse(input: &str) -> Result<Self> {
         let mut parts = [0; 3];
         let fields: Vec<_> = input.split('.').collect();

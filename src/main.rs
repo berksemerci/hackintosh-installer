@@ -2,6 +2,7 @@
 use serde_json::{Value, json};
 use std::{error::Error, fs, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+mod compat;
 mod graphics;
 mod package;
 use graphics::Version;
@@ -19,7 +20,8 @@ $devices = @(Get-CimInstance Win32_PnPEntity -Filter "PNPDeviceID LIKE 'PCI%'" |
   @{id=$id;name=$_.Name;class=$class}
  }
 })
-@{cpu=(Get-CimInstance Win32_Processor | Select-Object -First 1).Name; board=(Get-CimInstance Win32_BaseBoard | Select-Object -First 1).Product; pci=$devices} | ConvertTo-Json -Depth 4 -Compress
+$disks = try { @(Get-CimInstance Win32_DiskDrive | ForEach-Object { if ($_.Model) { $_.Model.Trim() } }) } catch { $null }
+@{disks=if ($null -eq $disks) { $null } else { ,@($disks) }; cpu=(Get-CimInstance Win32_Processor | Select-Object -First 1).Name; board=(Get-CimInstance Win32_BaseBoard | Select-Object -First 1).Product; pci=$devices} | ConvertTo-Json -Depth 4 -Compress
 "#;
     let out = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
@@ -55,7 +57,15 @@ fn scan_linux(root: &Path) -> Result<Value> {
         };
         devices.push(json!({"id":format!("{}:{}",read("vendor")?,read("device")?),"class":read("class")?.get(..4).ok_or("PCI class")?}));
     }
-    Ok(json!({"cpu":cpu,"board":board.trim(),"pci":devices}))
+    let disks = fs::read_dir(root.join("sys/block")).ok().map(|entries| {
+        entries
+            .flatten()
+            .filter_map(|entry| fs::read_to_string(entry.path().join("device/model")).ok())
+            .map(|m| m.trim().to_owned())
+            .filter(|m| !m.is_empty())
+            .collect::<Vec<_>>()
+    });
+    Ok(json!({"cpu":cpu,"board":board.trim(),"pci":devices,"disks":disks}))
 }
 
 #[cfg(test)]
@@ -73,9 +83,27 @@ fn evaluate(hw: &Value, target: Option<Version>) -> Result<Value> {
     let mut notes = vec![
         "Taslak önyüklemeye hazır değildir. CPU, macOS sürümü, ACPI, USB haritası, SMBIOS ve config.plist elle doğrulanmalı.",
     ];
-    let cpu = hw["cpu"].as_str().unwrap_or_default();
-    if cpu.contains("AMD") {
-        notes.push("AMD işlemcilerde çekirdek yamaları ve işlemci ailesi ayrıca incelenmeli.");
+    let compatibility = compat::assess(hw, target)?;
+    for key in ["ethernet", "wifi"] {
+        for row in compatibility[key].as_array().unwrap() {
+            if let Some(kext) = row["kext"].as_str() {
+                names.push(kext);
+            }
+            notes.push(row["note"].as_str().unwrap());
+        }
+    }
+    for key in ["cpu", "motherboard"] {
+        let row = &compatibility[key];
+        if row["model"].as_str().is_some_and(|s| !s.is_empty()) {
+            notes.push(row["note"].as_str().unwrap());
+        }
+    }
+    for key in ["controllers", "disks"] {
+        if let Some(rows) = compatibility["storage"][key].as_array() {
+            for row in rows {
+                notes.push(row["note"].as_str().unwrap());
+            }
+        }
     }
     if !pci
         .iter()
@@ -87,12 +115,6 @@ fn evaluate(hw: &Value, target: Option<Version>) -> Result<Value> {
         let id = dev["id"].as_str().ok_or("PCI ID")?;
         let class = dev["class"].as_str().ok_or("PCI class")?;
         match (class, id) {
-            ("0200", "10ec:8125") => names.push("LucyRTL8125Ethernet"),
-            ("0200", "10ec:8168") => names.push("RealtekRTL8111"),
-            ("0200", _) => notes.push("Ethernet denetleyicisi için sürücü elle seçilmeli."),
-            ("0280", _) => {
-                notes.push("Kablosuz ağ kartı ve macOS sürümü için sürücü desteğini kontrol edin.")
-            }
             ("0403", _) => notes.push("AppleALC için ses codec ve layout-id doğrulanmalı."),
             _ if class.starts_with("03") => {
                 let (row, select, note) = graphics::assess(id, target);
@@ -113,7 +135,7 @@ fn evaluate(hw: &Value, target: Option<Version>) -> Result<Value> {
         packages[name] = catalog[name].clone();
     }
     Ok(
-        json!({"hardware":hw,"target_macos":target.map(Version::label),"graphics":graphics,"packages":packages,"review":notes,"boot_ready":false}),
+        json!({"compatibility":compatibility,"hardware":hw,"target_macos":target.map(Version::label),"graphics":graphics,"packages":packages,"review":notes,"boot_ready":false}),
     )
 }
 
