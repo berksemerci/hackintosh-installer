@@ -175,7 +175,7 @@ pub(super) fn panorama(
         r.min + vec2(40., 30.),
         egui::Align2::LEFT_CENTER,
         label,
-        egui::FontId::proportional(14.),
+        medium(13.),
         tint,
     );
     let size = if w < 820. { 24. } else { 30. };
@@ -183,7 +183,7 @@ pub(super) fn panorama(
         r.min + vec2(24., 66.),
         egui::Align2::LEFT_CENTER,
         heading,
-        egui::FontId::proportional(size),
+        bold(size),
         C::WHITE,
     );
     let galley = p.layout(

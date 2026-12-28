@@ -8,7 +8,11 @@ use std::{
 };
 
 mod art;
+mod controls;
+mod picker;
 use crate::advisor::items;
+use controls::{Glyph, button, field_box};
+use picker::{Choice, Mode, Picker};
 
 const BG: C = C::from_rgb(13, 18, 27);
 const PANEL: C = C::from_rgb(23, 30, 43);
@@ -41,13 +45,44 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
+fn medium(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("medium".into()))
+}
+fn bold(size: f32) -> egui::FontId {
+    egui::FontId::new(size, egui::FontFamily::Name("semibold".into()))
+}
 fn style(ctx: &Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    for (name, bytes, family) in [
+        (
+            "regular",
+            include_bytes!("../assets/fonts/Inter-Regular.ttf").as_slice(),
+            egui::FontFamily::Proportional,
+        ),
+        (
+            "medium",
+            include_bytes!("../assets/fonts/Inter-Medium.ttf").as_slice(),
+            medium(15.).family,
+        ),
+        (
+            "semibold",
+            include_bytes!("../assets/fonts/Inter-SemiBold.ttf").as_slice(),
+            bold(15.).family,
+        ),
+    ] {
+        fonts
+            .font_data
+            .insert(name.into(), egui::FontData::from_static(bytes).into());
+        let mut names = fonts.families[&egui::FontFamily::Proportional].clone();
+        names.insert(0, name.into());
+        fonts.families.insert(family, names);
+    }
+    ctx.set_fonts(fonts);
     ctx.set_visuals(egui::Visuals::dark());
     ctx.style_mut(|s| {
         s.text_styles
             .insert(egui::TextStyle::Body, egui::FontId::proportional(15.));
-        s.text_styles
-            .insert(egui::TextStyle::Button, egui::FontId::proportional(15.));
+        s.text_styles.insert(egui::TextStyle::Button, medium(14.));
         s.spacing.item_spacing = vec2(12., 10.);
         s.spacing.button_padding = vec2(14., 9.);
         s.visuals.override_text_color = Some(TEXT);
@@ -78,6 +113,7 @@ struct Wizard {
     texture: Option<egui::TextureHandle>,
     filter: String,
     saved: String,
+    picker: Option<Picker>,
 }
 impl Default for Wizard {
     fn default() -> Self {
@@ -95,6 +131,7 @@ impl Default for Wizard {
             texture: None,
             filter: String::new(),
             saved: String::new(),
+            picker: None,
         }
     }
 }
@@ -137,7 +174,7 @@ fn hint(ui: &mut Ui, s: &str) {
     ui.label(RichText::new(s).size(14.).color(MUTED));
 }
 fn title(ui: &mut Ui, s: &str) {
-    ui.label(RichText::new(s).size(19.).strong().color(TEXT));
+    ui.label(RichText::new(s).font(bold(18.)).color(TEXT));
 }
 fn pill(ui: &mut Ui, s: &str, c: C) {
     Frame::new()
@@ -145,12 +182,13 @@ fn pill(ui: &mut Ui, s: &str, c: C) {
         .corner_radius(7)
         .inner_margin(egui::Margin::symmetric(9, 4))
         .show(ui, |ui| {
-            ui.label(RichText::new(s).size(13.).color(c));
+            ui.label(RichText::new(s).font(medium(12.5)).color(c));
         });
 }
 fn row(ui: &mut Ui, k: &str, v: &str) {
     ui.horizontal_top(|ui| {
         ui.allocate_ui_with_layout(vec2(164., 18.), Layout::top_down(Align::Min), |ui| {
+            ui.set_min_width(164.);
             hint(ui, k)
         });
         ui.label(v);
@@ -190,7 +228,7 @@ fn detail(ui: &mut Ui, icon: &str, name: &str, sub: &str, tint: C) {
         art::icon(ui.painter(), r.center(), icon, tint);
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 3.;
-            ui.label(RichText::new(name).size(15.5).color(TEXT));
+            ui.label(RichText::new(name).font(medium(15.)).color(TEXT));
             hint(ui, sub);
         });
     });
@@ -423,10 +461,13 @@ impl Wizard {
             }
             ui.separator();
             ui.collapsing("Tüm PCI aygıtlarını göster", |ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.filter)
-                        .hint_text("Model, sınıf veya PCI kimliği ara")
-                        .desired_width(f32::INFINITY),
+                field_box(
+                    ui,
+                    &mut self.filter,
+                    "Model, sınıf veya PCI kimliği ara",
+                    Glyph::Search,
+                    ui.available_width(),
+                    false,
                 );
                 for d in pci {
                     let line = join(&[field(&d["id"]), field(&d["class"]), field(&d["name"])]);
@@ -484,7 +525,7 @@ impl Wizard {
                     center + vec2(17., 0.),
                     egui::Align2::LEFT_CENTER,
                     format!("{}   {}", field(&item["name"]), version),
-                    egui::FontId::proportional(15.),
+                    medium(14.5),
                     TEXT,
                 );
                 p.text(
@@ -505,13 +546,16 @@ impl Wizard {
             ui.separator();
             ui.horizontal(|ui| {
                 hint(ui, "Özel sürüm");
-                if ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.version)
-                            .desired_width(100.)
-                            .hint_text("Örn. 14.5"),
-                    )
-                    .changed()
+                let invalid = !self.version.is_empty() && Version::parse(&self.version).is_err();
+                if field_box(
+                    ui,
+                    &mut self.version,
+                    "Örn. 14.5",
+                    Glyph::Version,
+                    ui.available_width(),
+                    invalid,
+                )
+                .changed()
                 {
                     self.approved = false;
                     self.saved.clear();
@@ -597,7 +641,7 @@ impl Wizard {
             card(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     pill(ui, tag, col);
-                    ui.label(RichText::new(text(&item["part"])).strong().size(16.));
+                    ui.label(RichText::new(text(&item["part"])).font(bold(16.)));
                 });
                 hint(ui, field(&item["reason"]));
                 ui.label(field(&item["action"]));
@@ -633,23 +677,22 @@ impl Wizard {
         card(ui, |ui| {
             title(ui, "Çıktı konumu");
             ui.horizontal(|ui| {
-                if ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.folder)
-                            .desired_width(ui.available_width() - 141.)
-                            .hint_text("Ana klasörün tam yolu"),
-                    )
-                    .changed()
+                let bad = !self.folder.is_empty() && !Path::new(self.folder.trim()).is_absolute();
+                if field_box(
+                    ui,
+                    &mut self.folder,
+                    "Ana klasörün tam yolu",
+                    Glyph::Folder,
+                    ui.available_width() - 143.,
+                    bad,
+                )
+                .changed()
                 {
-                    self.error.clear();
                     self.approved = false;
+                    self.error.clear();
                 }
-                if ui.button("Klasör seç…").clicked()
-                    && let Some(dir) = rfd::FileDialog::new().pick_folder()
-                {
-                    self.folder = dir.display().to_string();
-                    self.error.clear();
-                    self.approved = false;
+                if button(ui, "Klasör seç", Glyph::FolderPlus, false).clicked() {
+                    self.picker = Some(Picker::new(ui.ctx(), Mode::Folder, &self.folder));
                 }
             });
             if !self.folder.is_empty() && self.worker.is_none() {
@@ -662,7 +705,8 @@ impl Wizard {
                 ui,
                 "Yeni bir klasör oluşturulur. USB biçimlendirilmez ve sistem EFI bölümü değiştirilmez.",
             );
-            ui.checkbox(
+            controls::confirm(
+                ui,
                 &mut self.approved,
                 "Taslağın önyükleme öncesi elle kontrol gerektirdiğini anladım.",
             );
@@ -704,28 +748,35 @@ impl Wizard {
             "GitHub indirmeleri SHA-256 ile denetlenir. Üretilen config.plist kişisel kimlikler içerebilir. Dosyayı herkese açık paylaşmayın.",
         );
     }
-    fn export(&mut self) {
-        if self.step == 1 && !self.version.is_empty() && Version::parse(&self.version).is_err() {
-            self.error = "Raporu kaydetmeden önce geçerli bir hedef sürüm girin.".into();
+
+    fn picker_ui(&mut self, ctx: &Context) {
+        let Some(answer) = self.picker.as_mut().and_then(|p| p.show(ctx)) else {
             return;
-        }
-        if let Some(path) = rfd::FileDialog::new()
-            .set_file_name("donanim-raporu.json")
-            .save_file()
-        {
-            let result = std::fs::File::create_new(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|f| {
-                    serde_json::to_writer_pretty(f, &self.plan).map_err(|e| e.to_string())
-                });
-            match result {
-                Ok(()) => {
-                    self.saved = "Rapor kaydedildi".into();
-                    self.error.clear();
+        };
+        self.picker = None;
+        match answer {
+            Choice::Cancel => (),
+            Choice::Picked(Mode::Folder, path) => {
+                self.folder = path.display().to_string();
+                self.error.clear();
+                self.approved = false;
+            }
+            Choice::Picked(Mode::Report, path) => {
+                let result = std::fs::File::create_new(&path)
+                    .map_err(|e| e.to_string())
+                    .and_then(|f| {
+                        serde_json::to_writer_pretty(f, &self.plan).map_err(|e| e.to_string())
+                    });
+                match result {
+                    Ok(()) => {
+                        self.saved = "Rapor kaydedildi".into();
+                        self.error.clear();
+                    }
+                    Err(e) => self.error = e,
                 }
-                Err(e) => self.error = e,
             }
         }
+        ctx.request_repaint();
     }
     fn render(&mut self, ctx: &Context) {
         self.poll();
@@ -743,16 +794,27 @@ impl Wizard {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(35., 37.), egui::Sense::hover());
                     art::logo(ui.painter(), r.center(), 36.);
-                    ui.label(RichText::new("Hackintosh Installer").size(19.).strong());
+                    ui.label(RichText::new("Hackintosh Installer").font(bold(18.)));
                     if !narrow {
                         pill(ui, env!("CARGO_PKG_VERSION"), MUTED);
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.add_enabled_ui(!busy, |ui| {
-                            if self.step > 0 && ui.button("Raporu kaydet").clicked() {
-                                self.export();
+                            if self.step > 0
+                                && button(ui, "Raporu kaydet", Glyph::Save, false).clicked()
+                            {
+                                if !self.version.is_empty()
+                                    && Version::parse(&self.version).is_err()
+                                {
+                                    self.error = "Önce geçerli bir hedef sürüm girin.".into();
+                                } else {
+                                    self.picker =
+                                        Some(Picker::new(ctx, Mode::Report, &self.folder));
+                                }
                             }
-                            if self.step > 0 && ui.button("Yeniden tara").clicked() {
+                            if self.step > 0
+                                && button(ui, "Yeniden tara", Glyph::Refresh, false).clicked()
+                            {
                                 *self = Self::default();
                                 let _ = self.advance(ctx);
                             }
@@ -785,7 +847,9 @@ impl Wizard {
                         ui.label(&self.status);
                         return;
                     }
-                    if (2..=3).contains(&self.step) && ui.button("Geri").clicked() {
+                    if (2..=3).contains(&self.step)
+                        && button(ui, "Geri", Glyph::Back, false).clicked()
+                    {
                         self.back();
                     }
                     if self.step == 1 && !self.version.is_empty() {
@@ -814,11 +878,11 @@ impl Wizard {
                         };
                         let ready =
                             self.step != 3 || (self.approved && !self.folder.trim().is_empty());
-                        let b = egui::Button::new(RichText::new(name).size(15.).strong().color(BG))
-                            .fill(MINT)
-                            .corner_radius(8)
-                            .min_size(vec2(182., 42.));
-                        if ui.add_enabled(ready, b).clicked() {
+                        if ui
+                            .add_enabled_ui(ready, |ui| button(ui, name, Glyph::Next, true))
+                            .inner
+                            .clicked()
+                        {
                             if self.step == 2 && self.version.is_empty() {
                                 self.back();
                             } else {
@@ -839,7 +903,7 @@ impl Wizard {
                 for (i,step) in STEPS.iter().enumerate(){
                     let active=i+1==self.step;
                     let c=if active{MINT}else{MUTED};
-                    let response=ui.add(egui::Button::new(RichText::new(format!("0{}   {step}",i+1)).color(c).size(14.)).fill(if active{C::from_rgb(22,51,54)}else{BG}).corner_radius(8));
+                    let response=ui.add(egui::Button::new(RichText::new(format!("0{}   {step}",i+1)).color(c).font(medium(14.))).fill(if active{C::from_rgb(22,51,54)}else{BG}).corner_radius(8));
                     if response.clicked()&&!busy&&self.step<=3{
                         if i+1<self.step{while i+1<self.step{self.back();}}
                         else if i==self.step && (1..=2).contains(&self.step) && let Err(e)=self.advance(ctx){self.error=e.to_string();}
@@ -869,7 +933,7 @@ impl Wizard {
                             row(ui,"EFI/OC","config.plist, ACPI tabloları, kext ve UEFI dosyaları");
                             row(ui,"report.json","Donanım ve uyumluluk değerlendirmesi");
                             row(ui,"ocvalidate.log","OpenCore doğrulama günlüğü");
-                            if ui.button("Klasörü aç").clicked(){
+                            if button(ui,"Klasörü aç",Glyph::Folder,false).clicked(){
                                 let cmd=if cfg!(windows){"explorer.exe"}else{"xdg-open"};
                                 if let Err(e)=std::process::Command::new(cmd).arg(&self.output).spawn(){self.error=e.to_string();}
                             }
@@ -883,6 +947,7 @@ impl Wizard {
 impl eframe::App for Wizard {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.render(ctx);
+        self.picker_ui(ctx);
     }
 }
 #[cfg(test)]

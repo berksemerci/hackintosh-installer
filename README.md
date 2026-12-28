@@ -8,11 +8,11 @@ Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı
 
 ## Grafik arayüz
 
-Derlenmiş uygulamayı çift tıklayarak veya `hackintosh-installer gui` ile açın. Argümansız çalıştırma da sihirbazı başlatır. Grafik arayüz Rust, egui ve eframe kullanır. Linux için X11 veya Wayland masaüstü ve OpenGL gerekir. Klasör seçiminde masaüstü portalı kullanılır. Tam yolu elle de girebilirsiniz.
+Derlenmiş uygulamayı çift tıklayarak veya `hackintosh-installer gui` ile açın. Argümansız çalıştırma da sihirbazı başlatır. Grafik arayüz Rust, egui ve eframe kullanır. Linux için X11 veya Wayland masaüstü ve OpenGL gerekir. Dahili dosya seçicide hızlı erişim konumlarını, klasör aramasını veya tam yol alanını kullanın. Üst dizin düğmesi bir seviye yukarı çıkar. Esc seçimden vazgeçer. Rapor kaydederken .json uzantısı otomatik eklenir, var olan dosyaların üzerine yazılmaz.
 
 1. **Donanım** ekranı işlemci çekirdeklerini, iş parçacıklarını, RAM kapasitesini, anakartı, BIOS sürümünü, grafik ve ağ kartlarını, disk boyutlarını ve firmware bilgisini sistemin sunduğu ölçüde gösterir. PCI aygıtlarını model, sınıf veya kimliğe göre arayabilirsiniz.
 2. **Uyumluluk** ekranı [engelleri ve çözüm önerilerini](docs/compatibility.png) listeler. Sürüm satırının üzerine gelerek gerekçesini görün. Hedefi seçebilir veya tam sürüm girebilirsiniz. Seçim değiştiğinde paketler, SSDT ve SMBIOS yeniden değerlendirilir.
-3. **EFI planı** ekranında paket sürümlerini ve etkin tabloları kontrol edin. Ana klasörü seçip taslak uyarısını onaylayın. Hazırlama sırasında GitHub üzerinden indirme yapılır. Var olan EFI-draft dizini korunur ve gerekirse yeni dizine numara eklenir.
+3. [EFI planı](docs/efi-plan.png) ekranında paket sürümlerini ve etkin tabloları kontrol edin. Ana klasörü seçip taslak uyarısını onaylayın. Hazırlama sırasında GitHub üzerinden indirme yapılır. Var olan EFI-draft dizini korunur ve gerekirse yeni dizine numara eklenir.
 4. **Sonuç** ekranından doğrulanan taslağın klasörünü açın. Raporu kaydet seçeneği donanım bilgisi içeren JSON dosyasını yeni bir dosyaya yazar.
 
 ### Sürüm önerisi nasıl çalışır?
@@ -147,6 +147,10 @@ cargo test --locked
 ~~~
 
 Yeni PCI kurallarına kaynak bağlantısı ve eşleşmeyen bir cihazı da kapsayan test ekleyin. Gerçek seri numarası, ağ adresi veya kişisel rapor göndermeyin. Arşiv testi isteğe bağlıdır. Katalogdaki her dosyayı target altında paket adıyla (örneğin target/OpenCore.zip) saklayın. acpi.json dosyasındaki AML dosyalarını da kendi adlarıyla target dizinine indirdikten sonra `cargo test --locked -- --include-ignored` çalıştırın.
+
+## Yazı tipleri
+
+Arayüz [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) Regular, Medium ve SemiBold dosyalarını uygulamaya gömer. Sistem genelinde font kurulumu gerekmez. Inter, [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) kapsamındadır. Yeniden dağıtımda lisans metnini pakete ekleyin.
 
 ## Lisans
 
