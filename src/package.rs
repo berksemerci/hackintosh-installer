@@ -6,7 +6,7 @@ use std::{
     process::Command,
 };
 
-fn verify(bytes: &[u8], expected: &str) -> Result<()> {
+pub(crate) fn verify(bytes: &[u8], expected: &str) -> Result<()> {
     let actual = Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -78,31 +78,59 @@ pub fn prepare(plan: &Value, root: &Path) -> Result<()> {
     let draft = root.join("incomplete");
     fs::create_dir(&draft)?;
     fs::write(draft.join("report.json"), serde_json::to_vec_pretty(plan)?)?;
+    let mut archive = None;
     for (name, entry) in plan["packages"].as_object().ok_or("Katalog")? {
-        let url = entry["url"].as_str().ok_or("URL")?;
         eprintln!("{name} {}", entry["version"]);
-        let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
-        let output = Command::new(curl)
-            .args([
-                "-q",
-                "-fsSL",
-                "--proto",
-                "=https",
-                "--proto-redir",
-                "=https",
-                "--max-time",
-                "180",
-                "--retry",
-                "2",
-                url,
-            ])
-            .output()?;
-        if !output.status.success() {
-            return Err(String::from_utf8_lossy(&output.stderr).into_owned().into());
+        let bytes = download(entry)?;
+        extract(name, &bytes, &draft)?;
+        if name == "OpenCore" {
+            archive = Some(bytes);
         }
-        verify(&output.stdout, entry["sha256"].as_str().ok_or("SHA-256")?)?;
-        extract(name, &output.stdout, &draft)?;
     }
+    finish(plan, root, &draft, archive.as_deref().ok_or("OpenCore")?)
+}
+
+pub fn download(entry: &Value) -> Result<Vec<u8>> {
+    let url = entry["url"].as_str().ok_or("URL")?;
+
+    let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
+    let output = Command::new(curl)
+        .args([
+            "-q",
+            "-fsSL",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--max-time",
+            "180",
+            "--retry",
+            "2",
+            url,
+        ])
+        .output()?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into_owned().into());
+    }
+    verify(&output.stdout, entry["sha256"].as_str().ok_or("SHA-256")?)?;
+    Ok(output.stdout)
+}
+
+fn finish(plan: &Value, root: &Path, draft: &Path, archive: &[u8]) -> Result<()> {
+    crate::config::generate(plan, draft)?;
+    let result = crate::config::validate(
+        archive,
+        &draft.join("EFI/OC/config.plist"),
+        Some(&draft.join("ocvalidate.log")),
+    );
+    let mut report = plan.clone();
+    report["review"].as_array_mut().ok_or("Eksik inceleme listesi")?.push(serde_json::json!("SMBIOS model adı iMac19,1 örnek değeridir. Kimlik alanlarını, ACPI ve platform yamalarını tamamlayın."));
+    report["validation"] = serde_json::json!({"tool":"ocvalidate","version":plan["packages"]["OpenCore"]["version"],"passed":result.is_ok(),"log":draft.join("ocvalidate.log").is_file().then_some("ocvalidate.log")});
+    fs::write(
+        draft.join("report.json"),
+        serde_json::to_vec_pretty(&report)?,
+    )?;
+    println!("{}", result?);
     fs::create_dir_all(draft.join("EFI/OC/ACPI"))?;
     fs::rename(draft, root.join("draft"))?;
     println!("Taslak hazır. Önyükleme için uygun değil. draft/report.json dosyasını inceleyin.");
@@ -139,6 +167,72 @@ mod tests {
             let data = fs::read(format!("target/{name}.zip"))?;
             verify(&data, v["sha256"].as_str().unwrap())?;
             extract(name, &data, &dir)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "Requires pinned release archives in target"]
+    fn real_configs() -> Result<()> {
+        use serde_json::json;
+        let oc = fs::read("target/OpenCore.zip")?;
+        for (cpu, gpu, network, amd) in [
+            ("AMD Ryzen 7 5800X", "1002:73ff", "8086:153a", true),
+            (
+                "Intel(R) Core(TM) i5-10400",
+                "8086:3e92",
+                "10ec:8168",
+                false,
+            ),
+            (
+                "Intel(R) Core(TM) i5-14500",
+                "10de:2d05",
+                "10ec:8125",
+                false,
+            ),
+        ] {
+            let tmp = tempfile::tempdir()?;
+            let root = tmp.path();
+            let stage = root.join("incomplete");
+            fs::create_dir(&stage)?;
+            let hw = json!({"cpu":cpu,"pci":[{"class":"0300","id":gpu},{"class":"0200","id":network},{"class":"0280","id":"8086:2725"}]});
+            let plan = crate::evaluate(&hw, Some(crate::graphics::Version::parse("13.0")?))?;
+            for (name, v) in plan["packages"].as_object().unwrap() {
+                let data = fs::read(format!("target/{name}.zip"))?;
+                verify(&data, v["sha256"].as_str().unwrap())?;
+                extract(name, &data, &stage)?;
+            }
+            finish(&plan, root, &stage, &oc)?;
+            let draft = root.join("draft");
+            let path = draft.join("EFI/OC/config.plist");
+            let report: Value = serde_json::from_slice(&fs::read(draft.join("report.json"))?)?;
+            assert_eq!(report["validation"]["passed"], true);
+            assert_eq!(report["boot_ready"], false);
+            assert!(draft.join("ocvalidate.log").is_file());
+            let mut config = plist::Value::from_file(&path)?;
+            let top = config.as_dictionary_mut().unwrap();
+            assert!(!top.keys().any(|k| k.starts_with("#")));
+            let kernel = top["Kernel"].as_dictionary().unwrap();
+            assert_eq!(
+                kernel["Emulate"].as_dictionary().unwrap()["DummyPowerManagement"].as_boolean(),
+                Some(amd)
+            );
+            assert_eq!(
+                kernel["Add"].as_array().unwrap().len(),
+                plan["packages"].as_object().unwrap().len() - 1
+            );
+            assert_eq!(
+                top["UEFI"].as_dictionary().unwrap()["Drivers"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                2
+            );
+            top.remove("Kernel");
+            let bad = root.join("invalid.plist");
+            config.to_file_xml(&bad)?;
+            let err = crate::config::validate(&oc, &bad, None).unwrap_err();
+            assert!(err.to_string().contains("ocvalidate"), "{err}");
         }
         Ok(())
     }

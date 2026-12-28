@@ -33,13 +33,17 @@ impl Version {
 
 // https://dortania.github.io/GPU-Buyers-Guide/modern-gpus/amd-gpu.html
 // A lower bound alone cannot establish compatibility.
-pub fn assess(id: &str, target: Option<Version>) -> (Value, bool, &'static str) {
-    let minimum = match id {
+pub fn navi_minimum(id: &str) -> Option<Version> {
+    match id {
         "1002:73ff" | "1002:73e3" => Some(Version(12, 1, 0)),
         "1002:73bf" | "1002:73a3" => Some(Version(11, 4, 0)),
         "1002:731f" | "1002:7340" | "1002:7341" | "1002:7312" => Some(Version(10, 15, 1)),
         _ => None,
-    };
+    }
+}
+
+pub fn assess(id: &str, target: Option<Version>) -> (Value, bool, &'static str) {
+    let minimum = navi_minimum(id);
     let (status, select, note) = match (id, minimum, target) {
         (_, Some(min), Some(t)) if t < min => (
             "below_minimum",

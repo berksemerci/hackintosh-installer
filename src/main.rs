@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use std::{error::Error, fs, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 mod compat;
+mod config;
 mod graphics;
 mod package;
 use graphics::Version;
@@ -142,12 +143,25 @@ fn evaluate(hw: &Value, target: Option<Version>) -> Result<Value> {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
 
-    const HELP: &str =
-        "hackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]";
+    const HELP: &str = "hackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]";
     let (args, mut target) = match args.as_slice() {
         [rest @ .., flag, v] if flag == "--macos" => (rest, Some(Version::parse(v)?)),
         other => (other, None),
     };
+    if let [cmd, file, rest @ ..] = args
+        && cmd == "validate"
+        && target.is_none()
+    {
+        let bytes = match rest {
+            [] => package::download(
+                &serde_json::from_str::<Value>(include_str!("../catalog.json"))?["OpenCore"],
+            )?,
+            [zip] => fs::read(zip)?,
+            _ => return Err(HELP.into()),
+        };
+        print!("{}", config::validate(&bytes, Path::new(file), None)?);
+        return Ok(());
+    }
     let hw = match args {
         [cmd] if cmd == "scan" => scan()?,
         [cmd, dir] if cmd == "prepare" => {

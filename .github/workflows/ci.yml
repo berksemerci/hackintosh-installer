@@ -15,3 +15,15 @@ jobs:
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
       - run: cargo +stable test --locked
       - run: cargo +stable run --locked -- scan
+      - name: Test generated configurations with the pinned ocvalidate
+        shell: pwsh
+        run: |
+          $catalog = Get-Content catalog.json -Raw | ConvertFrom-Json -AsHashtable
+          foreach ($name in $catalog.Keys) {
+            $file = "target/$name.zip"
+            Invoke-WebRequest -Uri $catalog[$name].url -OutFile $file
+            if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $catalog[$name].sha256) {
+              throw "SHA-256 mismatch for $name"
+            }
+          }
+          cargo +stable test --locked -- --ignored

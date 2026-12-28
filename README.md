@@ -1,8 +1,8 @@
 # Hackintosh Installer
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. Deneysel 0.3 sürümü donanımı tarar, aday paketleri listeler ve ayrı bir klasörde EFI taslağı oluşturur.
+Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. Deneysel 0.4 sürümü donanımı tarar, aday paketleri listeler ve ayrı bir klasörde EFI taslağı oluşturur.
 
-**Bu taslağı doğrudan önyükleme için kullanmayın.** Proje macOS görüntüsü indirmez, USB biçimlendirmez, sistem EFI bölümünü bağlamaz ve otomatik config.plist üretmez. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
+**Bu taslağı doğrudan önyükleme için kullanmayın.** Proje macOS görüntüsü indirmez, USB biçimlendirmez, sistem EFI bölümünü bağlamaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
 
 ## Kullanım
 
@@ -13,6 +13,7 @@ cargo build --release --locked
 cargo run --release --locked -- scan
 cargo run --release --locked -- prepare EFI-draft --macos 12.1
 cargo run --release --locked -- analyze EFI-draft/draft/report.json --macos 13.0
+cargo run --release --locked -- validate EFI-draft/draft/EFI/OC/config.plist
 ~~~
 
 Derlenmiş uygulamayı Windows'ta `target\release\hackintosh-installer.exe`, Linux'ta `./target/release/hackintosh-installer` yolundan aynı alt komutlarla çalıştırabilirsiniz.
@@ -20,11 +21,28 @@ Derlenmiş uygulamayı Windows'ta `target\release\hackintosh-installer.exe`, Lin
 - **scan** yerel CPU, anakart, disk modelleri, PCI kimlikleri ve sınıflarını, aday paketleri ve uyarıları JSON olarak gösterir. Donanım raporunu internete göndermez.
 - **prepare** taramayı tekrarlar. Hedef klasör yeni olmalıdır. Seçili paketleri GitHub üzerinden indirir, gömülü [katalogdaki](catalog.json) SHA-256 değerlerini denetler ve gerekli dosyaları çıkarır. İndirme istekleri seçilen paketleri GitHub'a gösterir. Hata halinde incomplete dizini kalabilir. Tekrar denemek için yeni bir klasör seçin.
 
-Başarılı işlemde EFI-draft/draft altında report.json, Sample.plist ve EFI dizini bulunur. Rapor donanım modellerini içerir. Paylaşmadan önce inceleyin.
+- **validate** mevcut bir config.plist dosyasının geçici kopyasını denetler. Varsayılan olarak katalogdaki OpenCore sürümünü indirir. Çevrimdışı kullanım için ikinci argüman olarak katalogla eşleşen ZIP arşivini verin. Örneğin `hackintosh-installer validate config.plist OpenCore-1.0.8-RELEASE.zip`. Yapılandırma internete gönderilmez.
+
+## config.plist ve ocvalidate
+
+`prepare`, SHA-256 ile kontrol edilmiş OpenCore 1.0.8 arşivinin Sample.plist dosyasını temel alır. Örnek ACPI, PCI, kext, yama ve araç girdilerini temizler. Kext paketlerinin Info.plist dosyalarını ve çalıştırılabilir dosya yollarını kontrol eder. Kernel/Add listesinde Lilu ilk sıradadır. UEFI/Drivers bölümüne OpenRuntime ve OpenHfsPlus eklenir.
+
+- AMD Ryzen ve Threadripper için DummyPowerManagement etkinleştirilir. AMD çekirdek yamaları otomatik eklenmez.
+- Aday AMD Navi kartında WhateverGreen seçilmişse `agdpmod=pikera` eklenir. Diğer profillerde temel argümanlar `-v keepsyms=1` olarak kalır.
+- İmzasız taslak için Vault değeri Optional olur. SMBIOS model adı iMac19,1 örnek değeridir. Seri numarası, MLB ve UUID boş, ROM ise sıfırdır. Makineye uygun SMBIOS, ACPI, USB haritası, BIOS ayarları ve işlemci yamaları ayrıca hazırlanmalıdır.
+
+Aynı arşivden işletim sistemine uygun [ocvalidate](https://github.com/acidanthera/OpenCorePkg/tree/1.0.8/Utilities/ocvalidate) geçici klasörde çalıştırılır. Linux üzerinde bu klasörde program çalıştırma izni gerekir. Başarılı işlemde EFI-draft/draft altında şu dosyalar bulunur.
+
+- `EFI/OC/config.plist` üretilen yapılandırmadır.
+- `Sample.plist` orijinal örnektir.
+- `ocvalidate.log` doğrulayıcının çıktısıdır.
+- `report.json` donanım, seçilen paketler ve validation sonucunu içerir. Paylaşmadan önce inceleyin.
+
+Doğrulayıcı hata döndürürse komut başarısız olur. Dosyalar ve varsa günlük `incomplete` klasöründe kalır. Başarılı doğrulama yapılandırmanın OpenCore kurallarına uyduğunu gösterir. Donanımda açılış garantisi vermez ve `boot_ready` değeri false kalır.
 
 ## macOS sürüm denetimi
 
-Üç komutun sonunda da isteğe bağlı `--macos 12.1` veya `--macos 10.15.1` kullanılabilir. `analyze` kaydedilen raporun donanımını çevrimdışı değerlendirir. Sürüm belirtilmezse rapordaki hedefi korur. Hedef yoksa sürüm filtresi uygulanmaz.
+scan, prepare ve analyze komutlarının sonunda isteğe bağlı `--macos 12.1` veya `--macos 10.15.1` kullanılabilir. `analyze` kaydedilen raporun donanımını çevrimdışı değerlendirir. Sürüm belirtilmezse rapordaki hedefi korur. Hedef yoksa sürüm filtresi uygulanmaz.
 
 [AMD kartlar için Dortania rehberine](https://dortania.github.io/GPU-Buyers-Guide/modern-gpus/amd-gpu.html) göre ilk destek sürümleri aşağıdadır.
 
