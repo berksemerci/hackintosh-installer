@@ -5,11 +5,12 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: rustup update stable --no-self-update
       - run: cargo +stable fmt --check
       - run: cargo +stable clippy --locked --all-targets -- -D warnings
@@ -22,14 +23,14 @@ jobs:
           $catalog = Get-Content catalog.json -Raw | ConvertFrom-Json -AsHashtable
           foreach ($name in $catalog.Keys) {
             $file = "target/$name.zip"
-            Invoke-WebRequest -Uri $catalog[$name].url -OutFile $file
+            Invoke-WebRequest -MaximumRetryCount 4 -RetryIntervalSec 5 -Uri $catalog[$name].url -OutFile $file
             if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $catalog[$name].sha256) {
               throw "SHA-256 mismatch for $name"
             }
           }
           $acpi = Get-Content acpi.json -Raw | ConvertFrom-Json -AsHashtable
           foreach ($name in $acpi.Keys) {
-            Invoke-WebRequest -Uri $acpi[$name].url -OutFile "target/$name"
+            Invoke-WebRequest -MaximumRetryCount 4 -RetryIntervalSec 5 -Uri $acpi[$name].url -OutFile "target/$name"
             if ((Get-FileHash "target/$name" -Algorithm SHA256).Hash -ne $acpi[$name].sha256) {
               throw "SSDT SHA-256 mismatch for $name"
             }
