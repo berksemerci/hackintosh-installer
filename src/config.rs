@@ -91,7 +91,7 @@ fn selected(plan: &Json) -> Result<Vec<&'static str>> {
         .collect())
 }
 
-pub fn generate(plan: &Json, root: &Path) -> Result<()> {
+pub fn generate(plan: &Json, root: &Path, archive: &[u8]) -> Result<()> {
     let oc = root.join("EFI/OC");
     let mut config = Value::from_file(root.join("Sample.plist"))?;
     config
@@ -156,17 +156,43 @@ pub fn generate(plan: &Json, root: &Path) -> Result<()> {
             Value::String(boot_args(plan)),
         )])),
     )]));
-    // Keep machine identity out of shareable drafts.
-    for key in ["MLB", "SystemSerialNumber", "SystemUUID"] {
-        *section(&mut config, &format!("PlatformInfo/Generic/{key}"))? = "".into();
+
+    let mut tables = Vec::new();
+    for table in plan["platform"]["acpi"].as_array().ok_or("ACPI planı")? {
+        let file = table["file"].as_str().ok_or("ACPI dosyası")?;
+        let enabled = table["enabled"].as_bool().ok_or("ACPI durumu")?;
+        let mut row = record(&[("Path", file), ("Comment", file.trim_end_matches(".aml"))]);
+        row.as_dictionary_mut()
+            .unwrap()
+            .insert("Enabled".into(), enabled.into());
+        tables.push(row);
     }
-    *section(&mut config, "PlatformInfo/Generic/ROM")? = Value::Data(vec![0; 6]);
+    *section(&mut config, "ACPI/Add")? = Value::Array(tables);
+    let model = plan["platform"]["smbios"]["model"].as_str();
+    let generic = section(&mut config, "PlatformInfo/Generic")?
+        .as_dictionary_mut()
+        .ok_or("Generic")?;
+    for key in [
+        "MLB",
+        "SystemSerialNumber",
+        "SystemUUID",
+        "SystemProductName",
+    ] {
+        generic.insert(key.into(), "".into());
+    }
+    generic.insert("ROM".into(), Value::Data(vec![0; 6]));
+    if let Some(model) = model {
+        crate::platform::identity(generic, model, archive)?;
+    } else {
+        for key in ["Automatic", "UpdateDataHub", "UpdateNVRAM", "UpdateSMBIOS"] {
+            *section(&mut config, &format!("PlatformInfo/{key}"))? = false.into();
+        }
+    }
     config.to_writer_xml(fs::File::create_new(oc.join("config.plist"))?)?;
     Ok(())
 }
 
-// Only execute a validator taken from the pinned OpenCore release.
-pub fn validate(archive: &[u8], config: &Path, log: Option<&Path>) -> Result<String> {
+pub fn utility(archive: &[u8], program: &str) -> Result<(tempfile::TempDir, std::path::PathBuf)> {
     let catalog: Json = serde_json::from_str(include_str!("../catalog.json"))?;
     crate::package::verify(
         archive,
@@ -175,17 +201,17 @@ pub fn validate(archive: &[u8], config: &Path, log: Option<&Path>) -> Result<Str
             .ok_or("OpenCore SHA-256")?,
     )?;
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive))?;
-    let name = if cfg!(windows) {
-        "ocvalidate.exe"
-    } else {
-        "ocvalidate.linux"
-    };
+    let name = format!(
+        "{}.{}",
+        program,
+        if cfg!(windows) { "exe" } else { "linux" }
+    );
     let dir = tempfile::tempdir()?;
-    let tool = dir.path().join(name);
+    let tool = dir.path().join(&name);
     {
         let mut exe = fs::File::create_new(&tool)?;
         std::io::copy(
-            &mut zip.by_name(&format!("Utilities/ocvalidate/{name}"))?,
+            &mut zip.by_name(&format!("Utilities/{program}/{name}"))?,
             &mut exe,
         )?;
         #[cfg(unix)]
@@ -194,6 +220,11 @@ pub fn validate(archive: &[u8], config: &Path, log: Option<&Path>) -> Result<Str
             exe.set_permissions(fs::Permissions::from_mode(0o700))?;
         }
     }
+    Ok((dir, tool))
+}
+
+pub fn validate(archive: &[u8], config: &Path, log: Option<&Path>) -> Result<String> {
+    let (dir, tool) = utility(archive, "ocvalidate")?;
     // Use a fixed filename so paths with non-ASCII characters work on Windows.
     fs::copy(config, dir.path().join("config.plist"))?;
     let output = Command::new(tool)

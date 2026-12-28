@@ -2,3 +2,4 @@
 /EFI-draft/
 *.zip
 *.exe
+**/EFI/OC/config.plist

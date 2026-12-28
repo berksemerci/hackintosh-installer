@@ -87,7 +87,13 @@ pub fn prepare(plan: &Value, root: &Path) -> Result<()> {
             archive = Some(bytes);
         }
     }
-    finish(plan, root, &draft, archive.as_deref().ok_or("OpenCore")?)
+    finish(
+        plan,
+        root,
+        &draft,
+        archive.as_deref().ok_or("OpenCore")?,
+        download,
+    )
 }
 
 pub fn download(entry: &Value) -> Result<Vec<u8>> {
@@ -116,22 +122,28 @@ pub fn download(entry: &Value) -> Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-fn finish(plan: &Value, root: &Path, draft: &Path, archive: &[u8]) -> Result<()> {
-    crate::config::generate(plan, draft)?;
+fn finish(
+    plan: &Value,
+    root: &Path,
+    draft: &Path,
+    archive: &[u8],
+    fetch: impl Fn(&Value) -> Result<Vec<u8>>,
+) -> Result<()> {
+    crate::platform::stage(plan, draft, archive, fetch)?;
+    crate::config::generate(plan, draft, archive)?;
     let result = crate::config::validate(
         archive,
         &draft.join("EFI/OC/config.plist"),
         Some(&draft.join("ocvalidate.log")),
     );
     let mut report = plan.clone();
-    report["review"].as_array_mut().ok_or("Eksik inceleme listesi")?.push(serde_json::json!("SMBIOS model adı iMac19,1 örnek değeridir. Kimlik alanlarını, ACPI ve platform yamalarını tamamlayın."));
     report["validation"] = serde_json::json!({"tool":"ocvalidate","version":plan["packages"]["OpenCore"]["version"],"passed":result.is_ok(),"log":draft.join("ocvalidate.log").is_file().then_some("ocvalidate.log")});
     fs::write(
         draft.join("report.json"),
         serde_json::to_vec_pretty(&report)?,
     )?;
     println!("{}", result?);
-    fs::create_dir_all(draft.join("EFI/OC/ACPI"))?;
+
     fs::rename(draft, root.join("draft"))?;
     println!("Taslak hazır. Önyükleme için uygun değil. draft/report.json dosyasını inceleyin.");
     Ok(())
@@ -176,33 +188,70 @@ mod tests {
     fn real_configs() -> Result<()> {
         use serde_json::json;
         let oc = fs::read("target/OpenCore.zip")?;
-        for (cpu, gpu, network, amd) in [
-            ("AMD Ryzen 7 5800X", "1002:73ff", "8086:153a", true),
+        for (cpu, gpu, network, amd, chassis, board, expected) in [
+            (
+                "Intel Core i7-8750H",
+                "8086:3e92",
+                "8086:153a",
+                false,
+                10,
+                "Notebook",
+                Some("MacBookPro15,1"),
+            ),
+            (
+                "Intel Core i7-9700K",
+                "1002:67df",
+                "8086:153a",
+                false,
+                3,
+                "Z390",
+                Some("iMac19,1"),
+            ),
+            (
+                "AMD Ryzen 7 5800X",
+                "1002:73ff",
+                "8086:153a",
+                true,
+                3,
+                "B550M PRO",
+                Some("MacPro7,1"),
+            ),
             (
                 "Intel(R) Core(TM) i5-10400",
                 "8086:3e92",
                 "10ec:8168",
                 false,
+                3,
+                "Z490",
+                Some("iMac20,1"),
             ),
             (
                 "Intel(R) Core(TM) i5-14500",
                 "10de:2d05",
                 "10ec:8125",
                 false,
+                3,
+                "B760",
+                None,
             ),
         ] {
             let tmp = tempfile::tempdir()?;
             let root = tmp.path();
             let stage = root.join("incomplete");
             fs::create_dir(&stage)?;
-            let hw = json!({"cpu":cpu,"pci":[{"class":"0300","id":gpu},{"class":"0200","id":network},{"class":"0280","id":"8086:2725"}]});
+            let hw = json!({"chassis_type":chassis,"board":board,"cpu":cpu,"pci":[{"class":"0300","id":gpu},{"class":"0200","id":network},{"class":"0280","id":"8086:2725"}]});
             let plan = crate::evaluate(&hw, Some(crate::graphics::Version::parse("13.0")?))?;
             for (name, v) in plan["packages"].as_object().unwrap() {
                 let data = fs::read(format!("target/{name}.zip"))?;
                 verify(&data, v["sha256"].as_str().unwrap())?;
                 extract(name, &data, &stage)?;
             }
-            finish(&plan, root, &stage, &oc)?;
+            finish(&plan, root, &stage, &oc, |entry| {
+                let file = entry["url"].as_str().unwrap().rsplit('/').next().unwrap();
+                let data = fs::read(format!("target/{file}"))?;
+                verify(&data, entry["sha256"].as_str().unwrap())?;
+                Ok(data)
+            })?;
             let draft = root.join("draft");
             let path = draft.join("EFI/OC/config.plist");
             let report: Value = serde_json::from_slice(&fs::read(draft.join("report.json"))?)?;
@@ -228,6 +277,33 @@ mod tests {
                     .len(),
                 2
             );
+            let acpi = top["ACPI"].as_dictionary().unwrap()["Add"]
+                .as_array()
+                .unwrap();
+            assert_eq!(acpi.len(), if board == "Z390" { 3 } else { 2 });
+            assert_eq!(plan["platform"]["smbios"]["model"].as_str(), expected);
+            for row in acpi {
+                let item = row.as_dictionary().unwrap();
+                let file = item["Path"].as_string().unwrap();
+                assert!(draft.join("EFI/OC/ACPI").join(file).is_file());
+                assert_eq!(
+                    item["Enabled"].as_boolean(),
+                    Some(file != "SSDT-PLUG-ALT.aml")
+                );
+            }
+            let platform = top["PlatformInfo"].as_dictionary().unwrap();
+            let generic = platform["Generic"].as_dictionary().unwrap();
+            if let Some(model) = plan["platform"]["smbios"]["model"].as_str() {
+                assert_eq!(generic["SystemProductName"].as_string(), Some(model));
+                let serial = generic["SystemSerialNumber"].as_string().unwrap();
+                assert!(serial.len() >= 11 && !report.to_string().contains(serial));
+                assert_eq!(generic["MLB"].as_string().unwrap().len(), 17);
+                assert_eq!(generic["SystemUUID"].as_string().unwrap().len(), 36);
+                assert_eq!(generic["ROM"].as_data().unwrap()[0] & 3, 2);
+            } else {
+                assert_eq!(platform["Automatic"].as_boolean(), Some(false));
+                assert_eq!(generic["SystemProductName"].as_string(), Some(""));
+            }
             top.remove("Kernel");
             let bad = root.join("invalid.plist");
             config.to_file_xml(&bad)?;

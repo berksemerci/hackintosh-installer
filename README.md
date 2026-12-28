@@ -1,6 +1,6 @@
 # Hackintosh Installer
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. Deneysel 0.4 sürümü donanımı tarar, aday paketleri listeler ve ayrı bir klasörde EFI taslağı oluşturur.
+Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. Deneysel 0.5 sürümü donanımı tarar, aday paketleri listeler ve ayrı bir klasörde EFI taslağı oluşturur.
 
 **Bu taslağı doğrudan önyükleme için kullanmayın.** Proje macOS görüntüsü indirmez, USB biçimlendirmez, sistem EFI bölümünü bağlamaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
 
@@ -18,10 +18,37 @@ cargo run --release --locked -- validate EFI-draft/draft/EFI/OC/config.plist
 
 Derlenmiş uygulamayı Windows'ta `target\release\hackintosh-installer.exe`, Linux'ta `./target/release/hackintosh-installer` yolundan aynı alt komutlarla çalıştırabilirsiniz.
 
-- **scan** yerel CPU, anakart, disk modelleri, PCI kimlikleri ve sınıflarını, aday paketleri ve uyarıları JSON olarak gösterir. Donanım raporunu internete göndermez.
+- **scan** yerel CPU, kasa türü, anakart, disk modelleri, PCI kimlikleri ve sınıflarını, aday paketleri ve uyarıları JSON olarak gösterir. Donanım raporunu internete göndermez.
 - **prepare** taramayı tekrarlar. Hedef klasör yeni olmalıdır. Seçili paketleri GitHub üzerinden indirir, gömülü [katalogdaki](catalog.json) SHA-256 değerlerini denetler ve gerekli dosyaları çıkarır. İndirme istekleri seçilen paketleri GitHub'a gösterir. Hata halinde incomplete dizini kalabilir. Tekrar denemek için yeni bir klasör seçin.
 
 - **validate** mevcut bir config.plist dosyasının geçici kopyasını denetler. Varsayılan olarak katalogdaki OpenCore sürümünü indirir. Çevrimdışı kullanım için ikinci argüman olarak katalogla eşleşen ZIP arşivini verin. Örneğin `hackintosh-installer validate config.plist OpenCore-1.0.8-RELEASE.zip`. Yapılandırma internete gönderilmez.
+
+## ACPI, SSDT ve SMBIOS
+
+`scan` ve `analyze` çıktısında `platform` alanını inceleyin. `chassis` Windows CIM veya Linux DMI kasa koduna dayanır. `acpi` tablosu her dosyanın seçilme nedenini ve etkinlik durumunu gösterir. `smbios` alanında model ve hedef sürüm sınırları bulunur. Kasa bilgisi olmayan eski raporlar için tekrar tarama gerekir.
+
+### SSDT seçimi
+
+| Donanım | Taslağa eklenen tablo |
+| --- | --- |
+| Intel Core 6–14 masaüstü veya Ryzen masaüstü | SSDT-EC-USBX-DESKTOP |
+| Intel Core 6–10 dizüstü | SSDT-EC-USBX-LAPTOP |
+| Intel Core 4–10 masaüstü veya dizüstü | SSDT-PLUG-DRTNIA |
+| Intel Core 8–9 masaüstü ve B360, H310, H370 veya Z390 | SSDT-PMC |
+| Ryzen masaüstü ve B550 veya A520 | SSDT-CPUR |
+| Intel Core 12–14 masaüstü | SSDT-PLUG-ALT, başlangıçta devre dışı |
+
+`prepare` seçilen tabloları EFI/OC/ACPI altına kopyalar ve config.plist içindeki ACPI/Add listesini oluşturur. PLUG-ALT, OpenCore arşivinden gelir. Diğerleri [sabitlenmiş Dortania dosyalarıdır](acpi.json). İndirilen içeriğin SHA-256 değeri, SSDT imzası, uzunluğu ve ACPI sağlama toplamı kontrol edilir.
+
+Bunlar [platforma göre seçilen hazır tablolar](https://dortania.github.io/Getting-Started-With-ACPI/ssdt-platform.html). Asistan DSDT çözümlemez. ACPI nesne yollarını ve mevcut tablolarla çakışmaları denetleyin. Özellikle PLUG-ALT için işlemci nesne türü ve CP00 adı kontrol edilmelidir. Dizüstü ekran parlaklığı ve dokunmatik yüzey gibi aygıtlar için ek tablolar gerekebilir.
+
+### SMBIOS seçimi ve gizlilik
+
+[Model seçimi](https://dortania.github.io/OpenCore-Install-Guide/extras/smbios-support.html) kasa türünü, CPU neslini ve bazı profillerde AMD ekran kartı eşleşmesini kullanır. Örneğin 8–9. nesil Intel masaüstünde iMac19,1, 10. nesilde iMac20,1 veya iMac20,2 seçilir. Desteklenen Radeon adayına sahip Ryzen ve 11–14. nesil Intel masaüstlerinde hedefe göre MacPro7,1 veya iMacPro1,1 kullanılır. Seçili Intel dizüstülerde MacBookPro profilleri bulunur.
+
+`--macos` belirtildiğinde modelin sürüm aralığı denetlenir. [Sequoia](https://support.apple.com/en-us/120282) ve [Tahoe](https://support.apple.com/en-us/122867) listeleri farklıdır. Sürüm belirtilmezse bu filtre uygulanmaz. Eşleşme yoksa `manual`, sürüm uygun değilse `target_mismatch` gösterilir. Her iki durumda PlatformInfo otomasyonu kapalı ve kimlik alanları boş kalır.
+
+**Üretilen config.plist dosyasını herkese açık paylaşmayın.** Eşleşme olduğunda yalnızca `prepare` adımı doğrulanmış OpenCore arşivindeki macserial ile seri numarası ve MLB üretir. UUID ve altı baytlık yerel ROM işletim sisteminin rastgele sayı kaynağından oluşturulur. Bu değerler report.json içine yazılmaz. Her yeni taslak yeni kimlik üretir. Mevcut kurulumun kimliğini güncellemelerde koruyun. Kimliklerin benzersizliği veya Apple servislerine uygunluğu doğrulanmaz.
 
 ## config.plist ve ocvalidate
 
@@ -29,7 +56,7 @@ Derlenmiş uygulamayı Windows'ta `target\release\hackintosh-installer.exe`, Lin
 
 - AMD Ryzen ve Threadripper için DummyPowerManagement etkinleştirilir. AMD çekirdek yamaları otomatik eklenmez.
 - Aday AMD Navi kartında WhateverGreen seçilmişse `agdpmod=pikera` eklenir. Diğer profillerde temel argümanlar `-v keepsyms=1` olarak kalır.
-- İmzasız taslak için Vault değeri Optional olur. SMBIOS model adı iMac19,1 örnek değeridir. Seri numarası, MLB ve UUID boş, ROM ise sıfırdır. Makineye uygun SMBIOS, ACPI, USB haritası, BIOS ayarları ve işlemci yamaları ayrıca hazırlanmalıdır.
+- İmzasız taslak için Vault değeri Optional olur. Platforma özel BIOS ayarları, USB haritası ve işlemci yamaları ayrıca hazırlanmalıdır.
 
 Aynı arşivden işletim sistemine uygun [ocvalidate](https://github.com/acidanthera/OpenCorePkg/tree/1.0.8/Utilities/ocvalidate) geçici klasörde çalıştırılır. Linux üzerinde bu klasörde program çalıştırma izni gerekir. Başarılı işlemde EFI-draft/draft altında şu dosyalar bulunur.
 
@@ -61,7 +88,7 @@ scan, prepare ve analyze komutlarının sonunda isteğe bağlı `--macos 12.1` v
 | Alan | Kapsam ve sınırlar |
 | --- | --- |
 | cpu | Intel Core i3/i5/i7/i9 model adından nesil tahmini. Sandy/Ivy Bridge üst sınırı ve belirli Comet Lake S/H alt sınırı kontrol edilir. Ryzen ve Threadripper için AMD yamaları hatırlatılır. |
-| motherboard | Anakart adından yonga seti tahmini. B550 ve A520 için SSDT-CPUR, bazı Intel 300 serisi kartlarda SSDT-PMC kontrolü önerilir. ACPI otomatik değiştirilmez. |
+| motherboard | Anakart adından yonga seti tahmini. B550 ve A520 için SSDT-CPUR, bazı Intel 300 serisi kartlarda SSDT-PMC kontrolü önerilir. Seçilen SSDT dosyaları yalnızca taslak EFI dizinine yazılır. |
 | ethernet | Realtek ve Intel PCI eşleşmeleri. I225-V ile I226-V için elle inceleme gerekir. |
 | wifi | Intel ve Broadcom kartlar. PCI sınıfı 0280 başka ağ denetleyicileri de içerebilir. Eşleşmeyen kartlara sürücü atanmaz. |
 | storage | RAID, SATA ve NVM denetleyicileri ile disk modelleri ayrı listelenir. PM981, PM991, Micron 2200S, PC711, Intel 600p ve Optane için risk uyarısı, 970 EVO Plus için firmware kontrolü vardır. |
@@ -89,7 +116,7 @@ Ağ kuralları [network.json](network.json) içindedir. Yeni kayıtlar için PCI
 
 PCI kimliği tek başına uyumluluğu garanti etmez. AppleALC katalogda yer alır ancak ses codec bilgisi eksik olduğundan otomatik seçilmez. Bluetooth, disk firmware sürümü, dizüstü ekran bağlantısı ve diğer kartlar için elle inceleme gerekir.
 
-[Donanım sınırlarını](https://dortania.github.io/OpenCore-Install-Guide/macos-limits.html) ve [kext seçimini](https://dortania.github.io/OpenCore-Install-Guide/ktext.html) kontrol edin. İşlemci platformuna göre ACPI tabloları, USB haritası, SMBIOS ve config.plist hazırlayın. Yapılandırmayı aynı [OpenCore](https://github.com/acidanthera/OpenCorePkg) sürümünün ocvalidate aracıyla denetleyin.
+[Donanım sınırlarını](https://dortania.github.io/OpenCore-Install-Guide/macos-limits.html) ve [kext seçimini](https://dortania.github.io/OpenCore-Install-Guide/ktext.html) kontrol edin. ACPI ve SMBIOS eşleşmelerini denetleyin. USB haritası ve işlemci yamalarını tamamlayın. Yapılandırmayı aynı [OpenCore](https://github.com/acidanthera/OpenCorePkg) sürümünün ocvalidate aracıyla denetleyin.
 
 ## Katkı
 
@@ -99,7 +126,7 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ~~~
 
-Yeni PCI kurallarına kaynak bağlantısı ve eşleşmeyen bir cihazı da kapsayan test ekleyin. Gerçek seri numarası, ağ adresi veya kişisel rapor göndermeyin. Arşiv testi isteğe bağlıdır. Katalogdaki her dosyayı target altında paket adıyla (örneğin target/OpenCore.zip) sakladıktan sonra `cargo test --locked -- --include-ignored` çalıştırın.
+Yeni PCI kurallarına kaynak bağlantısı ve eşleşmeyen bir cihazı da kapsayan test ekleyin. Gerçek seri numarası, ağ adresi veya kişisel rapor göndermeyin. Arşiv testi isteğe bağlıdır. Katalogdaki her dosyayı target altında paket adıyla (örneğin target/OpenCore.zip) saklayın. acpi.json dosyasındaki AML dosyalarını da kendi adlarıyla target dizinine indirdikten sonra `cargo test --locked -- --include-ignored` çalıştırın.
 
 ## Lisans
 

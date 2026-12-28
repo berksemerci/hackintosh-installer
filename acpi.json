@@ -1,0 +1,22 @@
+{
+  "SSDT-CPUR.aml": {
+    "sha256": "edc447852d26c95e5888a8517c78cc8b9dfc5160de9297db971fcae2acb6ff8d",
+    "url": "https://raw.githubusercontent.com/dortania/Getting-Started-With-ACPI/60029d4fff6d56e210e5f682f6dd6508c4bb3343/extra-files/compiled/SSDT-CPUR.aml"
+  },
+  "SSDT-EC-USBX-DESKTOP.aml": {
+    "sha256": "1cf941a6767fc95d2aa5c265e82fc0c94f05885a67ba6f9a34fe643b2f12dd2e",
+    "url": "https://raw.githubusercontent.com/dortania/Getting-Started-With-ACPI/60029d4fff6d56e210e5f682f6dd6508c4bb3343/extra-files/compiled/SSDT-EC-USBX-DESKTOP.aml"
+  },
+  "SSDT-EC-USBX-LAPTOP.aml": {
+    "sha256": "dbe6692a8b3747fb18f26b1f12e9fe3e96d0d0964bea71edf0f9d5cb37fba29e",
+    "url": "https://raw.githubusercontent.com/dortania/Getting-Started-With-ACPI/60029d4fff6d56e210e5f682f6dd6508c4bb3343/extra-files/compiled/SSDT-EC-USBX-LAPTOP.aml"
+  },
+  "SSDT-PLUG-DRTNIA.aml": {
+    "sha256": "514aa0614ec36a532ddb2676d599607dedd3f6d49bd250ae1df450402377ba56",
+    "url": "https://raw.githubusercontent.com/dortania/Getting-Started-With-ACPI/60029d4fff6d56e210e5f682f6dd6508c4bb3343/extra-files/compiled/SSDT-PLUG-DRTNIA.aml"
+  },
+  "SSDT-PMC.aml": {
+    "sha256": "8dcee5b817b8d35a9f5989674bebe2a34af9c2a0d8560932a31be866d2f9ed66",
+    "url": "https://raw.githubusercontent.com/dortania/Getting-Started-With-ACPI/60029d4fff6d56e210e5f682f6dd6508c4bb3343/extra-files/compiled/SSDT-PMC.aml"
+  }
+}

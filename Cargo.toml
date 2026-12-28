@@ -3,10 +3,11 @@ license = "GPL-3.0-only"
 repository = "https://github.com/berksemerci/hackintosh-installer"
 description = "Hardware inventory and OpenCore staging assistant for Windows and Linux"
 name = "hackintosh-installer"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 
 [dependencies]
+getrandom = "0.4"
 plist = { version = "1", default-features = false }
 serde_json = "1.0.157"
 sha2 = "0.11.3"

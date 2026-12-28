@@ -26,4 +26,11 @@ jobs:
               throw "SHA-256 mismatch for $name"
             }
           }
+          $acpi = Get-Content acpi.json -Raw | ConvertFrom-Json -AsHashtable
+          foreach ($name in $acpi.Keys) {
+            Invoke-WebRequest -Uri $acpi[$name].url -OutFile "target/$name"
+            if ((Get-FileHash "target/$name" -Algorithm SHA256).Hash -ne $acpi[$name].sha256) {
+              throw "SSDT SHA-256 mismatch for $name"
+            }
+          }
           cargo +stable test --locked -- --ignored

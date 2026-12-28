@@ -6,6 +6,7 @@ mod compat;
 mod config;
 mod graphics;
 mod package;
+mod platform;
 use graphics::Version;
 
 #[cfg(windows)]
@@ -22,7 +23,8 @@ $devices = @(Get-CimInstance Win32_PnPEntity -Filter "PNPDeviceID LIKE 'PCI%'" |
  }
 })
 $disks = try { @(Get-CimInstance Win32_DiskDrive | ForEach-Object { if ($_.Model) { $_.Model.Trim() } }) } catch { $null }
-@{disks=if ($null -eq $disks) { $null } else { ,@($disks) }; cpu=(Get-CimInstance Win32_Processor | Select-Object -First 1).Name; board=(Get-CimInstance Win32_BaseBoard | Select-Object -First 1).Product; pci=$devices} | ConvertTo-Json -Depth 4 -Compress
+$chassis=try { (Get-CimInstance Win32_SystemEnclosure | Select-Object -First 1).ChassisTypes[0] } catch { $null }
+@{chassis_type=$chassis; disks=if ($null -eq $disks) { $null } else { ,@($disks) }; cpu=(Get-CimInstance Win32_Processor | Select-Object -First 1).Name; board=(Get-CimInstance Win32_BaseBoard | Select-Object -First 1).Product; pci=$devices} | ConvertTo-Json -Depth 4 -Compress
 "#;
     let out = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
@@ -66,7 +68,10 @@ fn scan_linux(root: &Path) -> Result<Value> {
             .filter(|m| !m.is_empty())
             .collect::<Vec<_>>()
     });
-    Ok(json!({"cpu":cpu,"board":board.trim(),"pci":devices,"disks":disks}))
+    let chassis = fs::read_to_string(root.join("sys/class/dmi/id/chassis_type"))
+        .ok()
+        .and_then(|v| v.trim().parse::<u8>().ok());
+    Ok(json!({"chassis_type":chassis,"cpu":cpu,"board":board.trim(),"pci":devices,"disks":disks}))
 }
 
 #[cfg(test)]
@@ -135,8 +140,21 @@ fn evaluate(hw: &Value, target: Option<Version>) -> Result<Value> {
     for name in names {
         packages[name] = catalog[name].clone();
     }
+    let platform = platform::plan(hw, &compatibility, &graphics, target)?;
+    match platform["smbios"]["status"].as_str() {
+        Some("manual") => {
+            notes.push("SMBIOS profili belirlenemedi. PlatformInfo otomasyonu kapalı.")
+        }
+        Some("target_mismatch") => {
+            notes.push("SMBIOS adayı hedef macOS sürümünü desteklemiyor. Kimlik üretilmedi.")
+        }
+        _ if target.is_none() => {
+            notes.push("Hedef sürüm belirtilmedi. SMBIOS sürüm sınırlarını kontrol edin.")
+        }
+        _ => (),
+    }
     Ok(
-        json!({"compatibility":compatibility,"hardware":hw,"target_macos":target.map(Version::label),"graphics":graphics,"packages":packages,"review":notes,"boot_ready":false}),
+        json!({"platform":platform,"compatibility":compatibility,"hardware":hw,"target_macos":target.map(Version::label),"graphics":graphics,"packages":packages,"review":notes,"boot_ready":false}),
     )
 }
 
@@ -243,7 +261,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(p["boot_ready"], false);
-        assert_eq!(p["review"].as_array().unwrap().len(), 3);
+        assert_eq!(p["platform"]["smbios"]["status"], "manual");
         assert!(p["packages"]["WhateverGreen"].is_null());
     }
 }
