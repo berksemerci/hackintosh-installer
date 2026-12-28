@@ -2,7 +2,9 @@
 use serde_json::{Value, json};
 use std::{error::Error, fs, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+mod graphics;
 mod package;
+use graphics::Version;
 
 #[cfg(windows)]
 fn scan() -> Result<Value> {
@@ -56,7 +58,13 @@ fn scan_linux(root: &Path) -> Result<Value> {
     Ok(json!({"cpu":cpu,"board":board.trim(),"pci":devices}))
 }
 
+#[cfg(test)]
 fn plan(hw: &Value) -> Result<Value> {
+    evaluate(hw, None)
+}
+
+fn evaluate(hw: &Value, target: Option<Version>) -> Result<Value> {
+    let mut graphics = vec![];
     let pci = hw["pci"]
         .as_array()
         .filter(|a| !a.is_empty())
@@ -86,18 +94,13 @@ fn plan(hw: &Value) -> Result<Value> {
                 notes.push("Kablosuz ağ kartı ve macOS sürümü için sürücü desteğini kontrol edin.")
             }
             ("0403", _) => notes.push("AppleALC için ses codec ve layout-id doğrulanmalı."),
-            ("0300" | "0302" | "0380", "8086:4680" | "8086:a780" | "8086:4690" | "8086:a782") => {
-                notes.push("Bu Intel Xe grafik birimi için macOS hızlandırma desteği yok.")
-            }
-            ("0300" | "0302" | "0380", gpu) if gpu.starts_with("10de:") => notes.push(
-                "NVIDIA modeli kontrol edilmeli. GeForce RTX için macOS hızlandırma desteği yok.",
-            ),
-            ("0300" | "0302" | "0380", "1002:73ff" | "1002:67df" | "8086:3e92") => {
-                names.push("WhateverGreen");
-                notes.push("GPU modeli, alt modeli ve hedef macOS sürümünü doğrulayın.");
-            }
             _ if class.starts_with("03") => {
-                notes.push("GPU uyumluluğu bilinmiyor. Grafik hızlandırmayı kontrol edin.")
+                let (row, select, note) = graphics::assess(id, target);
+                if select {
+                    names.push("WhateverGreen");
+                }
+                graphics.push(row);
+                notes.push(note);
             }
             _ => (),
         }
@@ -109,17 +112,46 @@ fn plan(hw: &Value) -> Result<Value> {
     for name in names {
         packages[name] = catalog[name].clone();
     }
-    Ok(json!({"hardware":hw,"packages":packages,"review":notes,"boot_ready":false}))
+    Ok(
+        json!({"hardware":hw,"target_macos":target.map(Version::label),"graphics":graphics,"packages":packages,"review":notes,"boot_ready":false}),
+    )
 }
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    match args.as_slice() {
-        [cmd] if cmd == "scan" => println!("{}", serde_json::to_string_pretty(&plan(&scan()?)?)?),
-        [cmd, dir] if cmd == "prepare" => package::prepare(&plan(&scan()?)?, Path::new(dir))?,
-        [] => println!("hackintosh-installer scan | prepare <yeni-klasör>"),
-        _ => return Err("scan | prepare <yeni-klasör>".into()),
-    }
+
+    const HELP: &str =
+        "hackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]";
+    let (args, mut target) = match args.as_slice() {
+        [rest @ .., flag, v] if flag == "--macos" => (rest, Some(Version::parse(v)?)),
+        other => (other, None),
+    };
+    let hw = match args {
+        [cmd] if cmd == "scan" => scan()?,
+        [cmd, dir] if cmd == "prepare" => {
+            return package::prepare(&evaluate(&scan()?, target)?, Path::new(dir));
+        }
+        [cmd, file] if cmd == "analyze" => {
+            let report: Value = serde_json::from_slice(&fs::read(file)?)?;
+            if target.is_none() {
+                target = report["target_macos"]
+                    .as_str()
+                    .map(Version::parse)
+                    .transpose()?;
+            }
+            report["hardware"].clone()
+        }
+        [] => {
+            println!("{HELP}");
+            return Ok(());
+        }
+        [cmd] if cmd == "--help" => {
+            println!("{HELP}");
+            return Ok(());
+        }
+        _ => return Err(HELP.into()),
+    };
+    println!("{}", serde_json::to_string_pretty(&evaluate(&hw, target)?)?);
     Ok(())
 }
 
@@ -132,6 +164,20 @@ mod tests {
         assert_eq!(hw["cpu"], "AMD Ryzen");
         assert_eq!(hw["pci"][0]["id"], "10ec:8125");
         assert!(plan(&hw).unwrap()["packages"]["LucyRTL8125Ethernet"].is_object());
+    }
+    #[test]
+    fn multi_gpu() {
+        let mut hw = json!({"pci":[{"id":"1002:73ff","class":"0300"}]});
+        let t = Some(Version::parse("11.4").unwrap());
+        assert!(evaluate(&hw, t).unwrap()["packages"]["WhateverGreen"].is_null());
+        hw["pci"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id":"1002:73bf","class":"0302"}));
+        let p = evaluate(&hw, t).unwrap();
+        assert!(p["packages"]["WhateverGreen"].is_object());
+        assert_eq!(p["graphics"][0]["status"], "below_minimum");
+        assert_eq!(p["graphics"][1]["status"], "candidate");
     }
     #[test]
     fn different_profiles() {

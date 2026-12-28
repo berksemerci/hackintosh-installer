@@ -1,8 +1,8 @@
 # Hackintosh Installer
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. Deneysel 0.1 sürümü donanımı tarar, aday paketleri listeler ve ayrı bir klasörde EFI taslağı oluşturur.
+Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. Deneysel 0.2 sürümü donanımı tarar, aday paketleri listeler ve ayrı bir klasörde EFI taslağı oluşturur.
 
-**Bu taslağı doğrudan önyükleme için kullanmayın.** Proje macOS görüntüsü indirmez, USB biçimlendirmez, sistem EFI bölümünü bağlamaz ve otomatik config.plist üretmez. Desteklenen macOS sürümü henüz hesaplanmıyor.
+**Bu taslağı doğrudan önyükleme için kullanmayın.** Proje macOS görüntüsü indirmez, USB biçimlendirmez, sistem EFI bölümünü bağlamaz ve otomatik config.plist üretmez. Sürüm denetimi belirli AMD ekran kartlarının alt sınırıyla sınırlıdır. Tüm sistemin uyumluluğunu doğrulamaz.
 
 ## Kullanım
 
@@ -11,7 +11,8 @@ Güncel kararlı Rust ve Cargo gerekir. Windows'ta Windows PowerShell ve CIM, Li
 ~~~sh
 cargo build --release --locked
 cargo run --release --locked -- scan
-cargo run --release --locked -- prepare EFI-draft
+cargo run --release --locked -- prepare EFI-draft --macos 12.1
+cargo run --release --locked -- analyze EFI-draft/draft/report.json --macos 13.0
 ~~~
 
 Derlenmiş uygulamayı Windows'ta `target\release\hackintosh-installer.exe`, Linux'ta `./target/release/hackintosh-installer` yolundan aynı alt komutlarla çalıştırabilirsiniz.
@@ -21,6 +22,20 @@ Derlenmiş uygulamayı Windows'ta `target\release\hackintosh-installer.exe`, Lin
 
 Başarılı işlemde EFI-draft/draft altında report.json, Sample.plist ve EFI dizini bulunur. Rapor donanım modellerini içerir. Paylaşmadan önce inceleyin.
 
+## macOS sürüm denetimi
+
+Üç komutun sonunda da isteğe bağlı `--macos 12.1` veya `--macos 10.15.1` kullanılabilir. `analyze` kaydedilen raporun donanımını çevrimdışı değerlendirir. Sürüm belirtilmezse rapordaki hedefi korur. Hedef yoksa sürüm filtresi uygulanmaz.
+
+[AMD kartlar için Dortania rehberine](https://dortania.github.io/GPU-Buyers-Guide/modern-gpus/amd-gpu.html) göre ilk destek sürümleri aşağıdadır.
+
+| AMD PCI aygıtı (1002) | En düşük macOS |
+| --- | --- |
+| 731f, 7340, 7341, 7312 | 10.15.1 |
+| 73bf, 73a3 | 11.4 |
+| 73ff, 73e3 | 12.1 |
+
+`graphics` alanında her kart ayrı değerlendirilir. `below_minimum` görülen kart WhateverGreen seçimini tetiklemez. Başka bir kart bu paketi gerektirebilir. `candidate` yalnızca ön eşleşmedir. `review` ve `unknown` elle kontrol gerektirir. `unsupported` bilinen hızlandırma engelini belirtir.
+
 ## Seçim kuralları
 
 | Koşul | Adaylar |
@@ -28,7 +43,7 @@ Başarılı işlemde EFI-draft/draft altında report.json, Sample.plist ve EFI d
 | Temel x64 taslağı | OpenCore, OpenRuntime, OpenHfsPlus, Lilu, VirtualSMC |
 | Ethernet 10ec:8125 | LucyRTL8125Ethernet |
 | Ethernet 10ec:8168 | RealtekRTL8111 |
-| GPU 1002:73ff, 1002:67df veya 8086:3e92 | WhateverGreen |
+| Yukarıdaki GPU adayları, 1002:67df veya 8086:3e92 | WhateverGreen |
 
 PCI kimliği tek başına uyumluluğu garanti etmez. AppleALC katalogda yer alır ancak ses codec bilgisi eksik olduğundan otomatik seçilmez. Wi-Fi, Bluetooth, disk modeli, dizüstü ekran bağlantısı ve diğer kartlar için elle inceleme gerekir.
 
