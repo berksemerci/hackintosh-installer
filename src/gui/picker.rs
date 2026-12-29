@@ -19,6 +19,7 @@ struct Entry {
     folder: bool,
 }
 pub(super) struct Picker {
+    pub(super) guide: bool,
     mode: Mode,
     dir: PathBuf,
     address: String,
@@ -100,6 +101,7 @@ impl Picker {
         #[cfg(unix)]
         places.push(("Dosya sistemi".into(), "/".into(), Glyph::Disk));
         let mut picker = Self {
+            guide: false,
             mode,
             dir: PathBuf::new(),
             address: String::new(),
@@ -170,7 +172,11 @@ impl Picker {
                         if report {
                             "Donanım raporunu kaydet"
                         } else {
-                            "EFI için ana klasör seçin"
+                            if self.guide {
+                                "Rehberin kaydedileceği klasör"
+                            } else {
+                                "EFI için ana klasör seçin"
+                            }
                         },
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -354,7 +360,7 @@ fn entry_row(ui: &mut Ui, label: &str, symbol: Glyph, active: bool) -> bool {
             r,
             8,
             if active {
-                C::from_rgb(30, 61, 70)
+                C::from_rgb(228, 228, 255)
             } else {
                 LINE
             },

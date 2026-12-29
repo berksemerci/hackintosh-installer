@@ -149,6 +149,10 @@ fn finish(
         serde_json::to_vec_pretty(&report)?,
     )?;
     println!("{}", result?);
+    fs::write(
+        draft.join("Kurulum-Rehberi.txt"),
+        crate::guide::document(plan, &[false; 7]),
+    )?;
 
     fs::rename(draft, root.join("draft"))?;
     println!("Taslak hazır. Önyükleme için uygun değil. draft/report.json dosyasını inceleyin.");

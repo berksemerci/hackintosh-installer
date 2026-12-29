@@ -1,6 +1,6 @@
 # Hackintosh Installer
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.6 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
+Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.6.1 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
 
 **Bu taslağı doğrudan önyükleme için kullanmayın.** Proje macOS görüntüsü indirmez, USB biçimlendirmez, sistem EFI bölümünü bağlamaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
 
@@ -13,7 +13,13 @@ Derlenmiş uygulamayı çift tıklayarak veya `hackintosh-installer gui` ile aç
 1. **Donanım** ekranı işlemci çekirdeklerini, iş parçacıklarını, RAM kapasitesini, anakartı, BIOS sürümünü, grafik ve ağ kartlarını, disk boyutlarını ve firmware bilgisini sistemin sunduğu ölçüde gösterir. PCI aygıtlarını model, sınıf veya kimliğe göre arayabilirsiniz.
 2. **Uyumluluk** ekranı [engelleri ve çözüm önerilerini](docs/compatibility.png) listeler. Sürüm satırının üzerine gelerek gerekçesini görün. Hedefi seçebilir veya tam sürüm girebilirsiniz. Seçim değiştiğinde paketler, SSDT ve SMBIOS yeniden değerlendirilir.
 3. [EFI planı](docs/efi-plan.png) ekranında paket sürümlerini ve etkin tabloları kontrol edin. Ana klasörü seçip taslak uyarısını onaylayın. Hazırlama sırasında GitHub üzerinden indirme yapılır. Var olan EFI-draft dizini korunur ve gerekirse yeni dizine numara eklenir.
-4. **Sonuç** ekranından doğrulanan taslağın klasörünü açın. Raporu kaydet seçeneği donanım bilgisi içeren JSON dosyasını yeni bir dosyaya yazar.
+4. **EFI hazırlığı** tamamlanınca doğrulanan taslağın klasörünü açın. Raporu kaydet seçeneği donanım bilgisi içeren JSON dosyasını yeni bir dosyaya yazar.
+
+## Kurulum yardımı
+
+Sol menüdeki [Kurulum rehberi](docs/guide.png) yedi adım içerir. Genel bakıştaki engelleri kontrol ettikten sonra sistem yedeği, EFI denetimi, kurtarma USB’si, klasör yapısı, ilk açılış ve kurulum sonrası testleri sırayla inceleyin. Windows ve Linux için ayrı USB kılavuzu bağlantıları bulunur. Asistan diskleri biçimlendirmez ve macOS kurulumu başlatmaz.
+
+Her başarılı taslakta `draft/Kurulum-Rehberi.txt` otomatik oluşur. Güncel işaretleri ve aygıta özel uyarıları saklamak için **Rehberi kaydet** ile boş bir klasör seçin. Aynı adda bir dosya varsa üzerine yazılmaz. Yeniden tarama ve hedef değişikliği işaretleri sıfırlar.
 
 ### Sürüm önerisi nasıl çalışır?
 

@@ -3,7 +3,7 @@ license = "GPL-3.0-only"
 repository = "https://github.com/berksemerci/hackintosh-installer"
 description = "Hardware inventory and OpenCore staging assistant for Windows and Linux"
 name = "hackintosh-installer"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 
 [features]

@@ -111,16 +111,16 @@ pub(super) fn button(ui: &mut Ui, label: &str, symbol: Glyph, primary: bool) -> 
         ui.allocate_exact_size(vec2(width, if primary { 44. } else { 38. }), Sense::click());
     let hot = resp.hovered() || resp.has_focus();
     let fill = match (primary, hot, resp.is_pointer_button_down_on()) {
-        (true, _, true) => C::from_rgb(48, 184, 157),
-        (true, true, _) => C::from_rgb(141, 249, 217),
+        (true, _, true) => C::from_rgb(60, 45, 171),
+        (true, true, _) => C::from_rgb(104, 89, 237),
         (true, _, _) => MINT,
         (_, _, true) => BG,
-        (_, true, _) => C::from_rgb(46, 63, 84),
-        _ => C::from_rgb(31, 42, 59),
+        (_, true, _) => C::from_rgb(235, 234, 255),
+        _ => C::from_rgb(255, 255, 255),
     };
     let p = ui.painter();
     let fg = if primary {
-        C::from_rgb(9, 40, 38)
+        C::from_rgb(255, 255, 255)
     } else {
         TEXT
     };
@@ -130,7 +130,7 @@ pub(super) fn button(ui: &mut Ui, label: &str, symbol: Glyph, primary: bool) -> 
     } else if hot {
         BLUE
     } else {
-        C::from_rgb(60, 76, 97)
+        C::from_rgb(209, 214, 228)
     };
     if !primary || resp.has_focus() {
         p.rect_stroke(r, 11, Stroke::new(1_f32, border), egui::StrokeKind::Inside);
@@ -210,7 +210,7 @@ pub(super) fn field_box(
     } else if hovered {
         BLUE
     } else {
-        C::from_rgb(65, 80, 105)
+        C::from_rgb(194, 201, 220)
     };
     p.rect_stroke(
         rect,
@@ -264,11 +264,7 @@ pub(super) fn confirm(ui: &mut Ui, value: &mut bool, label: &str) {
     };
     let t = ui.ctx().animate_bool(response.id, *value);
     p.rect_filled(Rect::from_center_size(c, vec2(42., 24.)), 12, fill);
-    p.circle_filled(
-        c + vec2(-9. + t * 18., 0.),
-        9.,
-        if *value { BG } else { TEXT },
-    );
+    p.circle_filled(c + vec2(-9. + t * 18., 0.), 9., C::WHITE);
     if response.has_focus() {
         p.rect_stroke(r, 8, Stroke::new(1_f32, MINT), egui::StrokeKind::Inside);
     }

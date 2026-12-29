@@ -14,26 +14,33 @@ use crate::advisor::items;
 use controls::{Glyph, button, field_box};
 use picker::{Choice, Mode, Picker};
 
-const BG: C = C::from_rgb(13, 18, 27);
-const PANEL: C = C::from_rgb(23, 30, 43);
-const LINE: C = C::from_rgb(44, 56, 75);
-const TEXT: C = C::from_rgb(239, 244, 252);
-const MUTED: C = C::from_rgb(161, 178, 202);
-const MINT: C = C::from_rgb(101, 229, 196);
-const BLUE: C = C::from_rgb(132, 182, 255);
-const GOLD: C = C::from_rgb(255, 201, 118);
-const RED: C = C::from_rgb(255, 143, 148);
-const STEPS: [&str; 4] = ["Donanım", "Uyumluluk", "EFI planı", "Sonuç"];
-
+const BG: C = C::from_rgb(244, 246, 251);
+const PANEL: C = C::WHITE;
+const LINE: C = C::from_rgb(222, 226, 238);
+const TEXT: C = C::from_rgb(26, 30, 54);
+const MUTED: C = C::from_rgb(86, 98, 124);
+const MINT: C = C::from_rgb(85, 69, 211);
+const BLUE: C = C::from_rgb(65, 100, 201);
+const GOLD: C = C::from_rgb(155, 87, 4);
+const RED: C = C::from_rgb(190, 42, 64);
+const GREEN: C = C::from_rgb(4, 121, 94);
+const PAGES: [&str; 6] = [
+    "Genel bakış",
+    "Donanım",
+    "macOS seçimi",
+    "Uyumluluk",
+    "EFI hazırlığı",
+    "Kurulum rehberi",
+];
 pub fn run() -> Result<()> {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1152., 806.])
-            .with_min_inner_size([750., 520.]),
+            .with_inner_size([1200., 820.])
+            .with_min_inner_size([850., 560.]),
         ..Default::default()
     };
     eframe::run_native(
-        "Hackintosh Installer",
+        "Hackintosh Installer 0.6.1",
         opts,
         Box::new(|cc| {
             style(&cc.egui_ctx);
@@ -78,7 +85,7 @@ fn style(ctx: &Context) {
         fonts.families.insert(family, names);
     }
     ctx.set_fonts(fonts);
-    ctx.set_visuals(egui::Visuals::dark());
+    ctx.set_visuals(egui::Visuals::light());
     ctx.style_mut(|s| {
         s.text_styles
             .insert(egui::TextStyle::Body, egui::FontId::proportional(15.));
@@ -86,7 +93,7 @@ fn style(ctx: &Context) {
         s.spacing.item_spacing = vec2(12., 10.);
         s.spacing.button_padding = vec2(14., 9.);
         s.visuals.override_text_color = Some(TEXT);
-        s.visuals.selection.bg_fill = C::from_rgb(21, 104, 97);
+        s.visuals.selection.bg_fill = C::from_rgb(198, 195, 252);
         s.visuals.widgets.inactive.bg_fill = LINE;
         s.visuals.widgets.inactive.weak_bg_fill = LINE;
         s.visuals.extreme_bg_color = BG;
@@ -110,7 +117,10 @@ struct Wizard {
     status: String,
     error: String,
     output: PathBuf,
-    texture: Option<egui::TextureHandle>,
+    page: usize,
+    done: [bool; 7],
+    guide_step: usize,
+    guide_save: bool,
     filter: String,
     saved: String,
     picker: Option<Picker>,
@@ -128,7 +138,10 @@ impl Default for Wizard {
             status: String::new(),
             error: String::new(),
             output: PathBuf::new(),
-            texture: None,
+            page: 0,
+            done: [false; 7],
+            guide_step: 0,
+            guide_save: false,
             filter: String::new(),
             saved: String::new(),
             picker: None,
@@ -199,7 +212,7 @@ fn label(status: &str) -> (&'static str, C) {
         "blocked" | "unsupported" => ("Engel", RED),
         "risk" => ("Risk", RED),
         "conditional" => ("Koşullu", GOLD),
-        "candidate" => ("Aday", MINT),
+        "candidate" => ("Aday", GREEN),
         "below_minimum" | "above_maximum" => ("Sürüm sınırı", RED),
         "patch_required" => ("Yama gerekli", GOLD),
         "review" => ("İnceleyin", GOLD),
@@ -297,6 +310,9 @@ impl Wizard {
     }
     fn choose(&mut self, v: &str) -> Result<()> {
         let t = Version::parse(v.trim())?;
+        if self.plan["target_macos"] != t.label() {
+            self.done = [false; 7];
+        }
         self.plan = crate::evaluate(&self.hw, Some(t))?;
         self.version = v.trim().into();
         self.approved = false;
@@ -346,6 +362,7 @@ impl Wizard {
         }
         Ok(())
     }
+    #[cfg(test)]
     fn back(&mut self) {
         if self.worker.is_none() && (1..=3).contains(&self.step) {
             self.step -= 1;
@@ -506,7 +523,7 @@ impl Wizard {
                         r,
                         7,
                         if active {
-                            C::from_rgb(31, 60, 68)
+                            C::from_rgb(235, 233, 255)
                         } else {
                             LINE
                         },
@@ -574,52 +591,6 @@ impl Wizard {
             && let Err(e) = self.choose(&v)
         {
             self.error = e.to_string();
-        }
-    }
-    fn banner(&mut self, ui: &mut Ui) {
-        let texture = self.texture.get_or_insert_with(|| art::landscape(ui.ctx()));
-        let advice = &self.plan["advice"];
-        let best = field(&advice["recommended"]);
-        let target = items(&advice["versions"])
-            .iter()
-            .find(|v| v["version"] == best);
-        let reason = field(&advice["reason"]);
-        if let Some(os) = target {
-            let name = field(&os["name"]);
-            art::panorama(
-                ui,
-                texture,
-                if os["status"] == "conditional" {
-                    "KOŞULLU ÖNERİ"
-                } else {
-                    "ÖNERİLEN HEDEF"
-                },
-                &format!("macOS {name}  {best}"),
-                field(&os["reason"]),
-                MINT,
-            );
-        } else if !items(&self.plan["graphics"]).is_empty()
-            && items(&self.plan["graphics"])
-                .iter()
-                .all(|g| g["status"] == "unsupported")
-        {
-            art::panorama(
-                ui,
-                texture,
-                "GRAFİK DESTEĞİ",
-                "Uyumlu sürüm bulunamadı",
-                "Algılanan ekran kartları macOS hızlandırmasını desteklemiyor. Çözüm seçeneklerini uyumluluk ekranında inceleyin.",
-                RED,
-            );
-        } else {
-            art::panorama(
-                ui,
-                texture,
-                "DONANIM ANALİZİ",
-                "Elle inceleme gerekiyor",
-                reason,
-                GOLD,
-            );
         }
     }
     fn review(&self, ui: &mut Ui) {
@@ -755,8 +726,23 @@ impl Wizard {
         };
         self.picker = None;
         match answer {
-            Choice::Cancel => (),
+            Choice::Cancel => self.guide_save = false,
             Choice::Picked(Mode::Folder, path) => {
+                if self.guide_save {
+                    use std::io::Write;
+                    let dest = path.join("Kurulum-Rehberi.txt");
+                    match std::fs::File::create_new(&dest).and_then(|mut f| {
+                        f.write_all(crate::guide::document(&self.plan, &self.done).as_bytes())
+                    }) {
+                        Ok(()) => {
+                            self.saved = "Rehber kaydedildi".into();
+                            self.error.clear();
+                        }
+                        Err(e) => self.error = e.to_string(),
+                    }
+                    self.guide_save = false;
+                    return;
+                }
                 self.folder = path.display().to_string();
                 self.error.clear();
                 self.approved = false;
@@ -778,167 +764,495 @@ impl Wizard {
         }
         ctx.request_repaint();
     }
+
+    fn navigate(&mut self, page: usize) {
+        if self.worker.is_some() {
+            return;
+        }
+        if page == 4 && (self.version.is_empty() || Version::parse(&self.version).is_err()) {
+            self.page = 2;
+            self.error = "EFI hazırlığı için geçerli bir macOS hedefi seçin.".into();
+            return;
+        }
+        if self.page == 2 && !self.version.is_empty() && Version::parse(&self.version).is_err() {
+            self.error = "Özel sürümü düzeltin veya alanı temizleyin.".into();
+            return;
+        }
+        if page == 2 && self.step == 4 {
+            self.step = 1;
+            self.approved = false;
+        }
+        self.page = page;
+        self.error.clear();
+        if self.step > 0 && self.step != 4 {
+            self.step = match page {
+                3 => 2,
+                4 => 3,
+                _ => 1,
+            };
+        }
+    }
+
+    fn dashboard(&mut self, ui: &mut Ui) {
+        let a = &self.plan["advice"];
+        let best = field(&a["recommended"]);
+        let versions = items(&a["versions"]);
+        let suggested = versions.iter().find(|r| r["version"] == best);
+        let count = items(&a["findings"])
+            .iter()
+            .filter(|v| v["level"] == "block")
+            .count();
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 191.), egui::Sense::hover());
+        let p = ui.painter_at(r);
+        p.rect_filled(r, 19, C::from_rgb(46, 40, 122));
+        for i in (0..32).rev() {
+            p.circle_filled(
+                r.right_center() - vec2(r.width() * 0.20, 0.),
+                90. + i as f32 * 9.,
+                C::from_rgb(46 + (32 - i) * 2, 40 + (32 - i) * 2, 122 + (32 - i) * 3),
+            );
+        }
+        if r.width() > 675. {
+            art::board(&p, r.right_center() - vec2(r.width() * 0.205, 0.));
+        }
+        let w = if r.width() > 675. {
+            r.width() * 0.58
+        } else {
+            r.width() - 52.
+        };
+        let heading = if let Some(os) = suggested {
+            format!("macOS {}  {}", text(&os["name"]), best)
+        } else if count > 0 {
+            "Kurulum engeli var".into()
+        } else {
+            "Kontrol gerekiyor".into()
+        };
+        let tag = if suggested.is_some() {
+            "ÖNERİLEN SÜRÜM"
+        } else {
+            "UYUMLULUK RAPORU"
+        };
+        p.text(
+            r.min + vec2(26., 24.),
+            egui::Align2::LEFT_TOP,
+            tag,
+            bold(12.),
+            C::from_rgb(194, 196, 255),
+        );
+        p.text(
+            r.min + vec2(25., 47.),
+            egui::Align2::LEFT_TOP,
+            heading,
+            bold(if w > 420. { 30. } else { 23. }),
+            C::WHITE,
+        );
+        let reason = suggested.map_or(field(&a["reason"]), |v| field(&v["reason"]));
+        let g = p.layout(
+            reason.into(),
+            egui::FontId::proportional(14.),
+            C::from_rgb(226, 227, 255),
+            w,
+        );
+        p.galley(r.min + vec2(26., 92.), g, C::WHITE);
+        let link = egui::Rect::from_min_size(r.min + vec2(25., 134.), vec2(203., 38.));
+        let res = ui
+            .interact(link, ui.id().with("primary"), egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        p.rect_filled(link, 10, if res.hovered() { LINE } else { C::WHITE });
+        p.text(
+            link.left_center() + vec2(14., 0.),
+            egui::Align2::LEFT_CENTER,
+            if count > 0 {
+                "Çözümleri incele"
+            } else {
+                "Uyumluluğu incele"
+            },
+            bold(14.),
+            MINT,
+        );
+        controls::glyph(&p, link.right_center() - vec2(21., 0.), Glyph::Next, MINT);
+        let mut next = res.clicked().then_some(3);
+        ui.add_space(4.);
+        ui.columns(3, |cols| {
+            for (i, (name, n, kind, color, page)) in [
+                ("PCI aygıtı", items(&self.hw["pci"]).len(), "CPU", MINT, 1),
+                (
+                    "Sürüm adayı",
+                    versions
+                        .iter()
+                        .filter(|v| matches!(field(&v["status"]), "candidate" | "conditional"))
+                        .count(),
+                    "GPU",
+                    GREEN,
+                    2,
+                ),
+                (
+                    "EFI paketi",
+                    self.plan["packages"].as_object().map_or(0, |p| p.len()),
+                    "SSD",
+                    BLUE,
+                    4,
+                ),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let ui = &mut cols[i];
+                let (rect, resp) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 85.), egui::Sense::click());
+                let paint = ui.painter();
+                paint.rect_filled(rect, 14, C::WHITE);
+                paint.rect_stroke(
+                    rect,
+                    14,
+                    Stroke::new(
+                        1_f32,
+                        if resp.hovered() || resp.has_focus() {
+                            *color
+                        } else {
+                            LINE
+                        },
+                    ),
+                    egui::StrokeKind::Inside,
+                );
+                let c = rect.left_center() + vec2(34., 0.);
+                paint.circle_filled(c, 21., color.gamma_multiply(0.10));
+                art::icon(paint, c, kind, *color);
+                paint.text(
+                    c + vec2(34., -11.),
+                    egui::Align2::LEFT_CENTER,
+                    n,
+                    bold(23.),
+                    TEXT,
+                );
+                paint.text(
+                    c + vec2(34., 14.),
+                    egui::Align2::LEFT_CENTER,
+                    name,
+                    medium(13.),
+                    MUTED,
+                );
+                if resp
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
+                    next = Some(*page);
+                }
+            }
+        });
+        ui.add_space(5.);
+        ui.columns(2, |cols| {
+            card(&mut cols[0], |ui| {
+                title(ui, "Bu bilgisayar");
+                ui.separator();
+                detail(
+                    ui,
+                    "CPU",
+                    &text(&self.hw["cpu"]).replace("(R)", "").replace("(TM)", ""),
+                    "İşlemci",
+                    MINT,
+                );
+                detail(ui, "MB", text(&self.hw["board"]), "Anakart", BLUE);
+                for gpu in items(&self.plan["graphics"]).iter().take(2) {
+                    detail(
+                        ui,
+                        "GPU",
+                        gpu["name"].as_str().unwrap_or(text(&gpu["id"])),
+                        text(&gpu["id"]),
+                        label(field(&gpu["status"])).1,
+                    );
+                }
+                if button(ui, "Tüm donanım", Glyph::Next, false).clicked() {
+                    next = Some(1);
+                }
+            });
+            card(&mut cols[1], |ui| {
+                title(ui, "Sıradaki adımlar");
+                ui.separator();
+                for (i, (name, desc, page)) in [
+                    ("Hedef sürümü seçin", "9 macOS sürümünü karşılaştırın.", 2),
+                    (
+                        "Engelleri kontrol edin",
+                        "Donanıma özel çözümleri okuyun.",
+                        3,
+                    ),
+                    (
+                        "Kurulum rehberini açın",
+                        "USB hazırlığından ilk açılışa kadar.",
+                        5,
+                    ),
+                ]
+                .iter()
+                .enumerate()
+                {
+                    let (rect, res) = ui
+                        .allocate_exact_size(vec2(ui.available_width(), 59.), egui::Sense::click());
+                    let p = ui.painter_at(rect);
+                    if res.hovered() || res.has_focus() {
+                        p.rect_filled(rect, 10, BG);
+                    }
+                    let c = rect.left_center() + vec2(16., 0.);
+                    p.circle_filled(c, 15., C::from_rgb(235, 232, 255));
+                    p.text(c, egui::Align2::CENTER_CENTER, i + 1, bold(13.), MINT);
+                    p.text(
+                        c + vec2(25., -10.),
+                        egui::Align2::LEFT_CENTER,
+                        name,
+                        bold(14.),
+                        TEXT,
+                    );
+                    p.text(
+                        c + vec2(25., 11.),
+                        egui::Align2::LEFT_CENTER,
+                        desc,
+                        egui::FontId::proportional(12.),
+                        MUTED,
+                    );
+                    if rect.width() > 305. {
+                        controls::glyph(
+                            &p,
+                            rect.right_center() - vec2(12., 0.),
+                            Glyph::Next,
+                            MUTED,
+                        );
+                    }
+                    if res
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                    {
+                        next = Some(*page);
+                    }
+                }
+            });
+        });
+        if let Some(page) = next {
+            self.navigate(page);
+        }
+    }
+    fn guide(&mut self, ui: &mut Ui) {
+        let n = self.done.iter().filter(|v| **v).count();
+        let bad = matches!(field(&self.plan["advice"]["status"]), "unknown" | "blocked");
+        if bad {
+            card(ui, |ui| {
+                pill(ui, "Önce uyumluluğu kontrol edin", RED);
+                ui.label(text(&self.plan["advice"]["reason"]));
+                if button(ui, "Çözüm önerileri", Glyph::Next, false).clicked() {
+                    self.navigate(3);
+                }
+            });
+        }
+        card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                title(ui, &format!("{n} / 7 adım tamamlandı"));
+                if button(ui, "Rehberi kaydet", Glyph::Save, false).clicked() {
+                    self.guide_save = true;
+                    let mut picker = Picker::new(ui.ctx(), Mode::Folder, &self.folder);
+                    picker.guide = true;
+                    self.picker = Some(picker);
+                }
+            });
+            ui.add(
+                egui::ProgressBar::new(n as f32 / 7.)
+                    .fill(MINT)
+                    .desired_height(6.),
+            );
+            hint(
+                ui,
+                "İşaretler bu oturumda tutulur. Yeniden başlatmadan önce kaydedin.",
+            );
+        });
+        for (i, (head, body, url)) in crate::guide::STEPS.iter().enumerate() {
+            card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    pill(
+                        ui,
+                        &format!("0{}", i + 1),
+                        if self.done[i] { GREEN } else { MINT },
+                    );
+                    if ui
+                        .add(egui::Button::new(RichText::new(*head).font(bold(15.))).frame(false))
+                        .clicked()
+                    {
+                        self.guide_step = i;
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if self.done[i] {
+                            pill(ui, "Tamam", GREEN);
+                        }
+                        if self.guide_step != i && button(ui, "", Glyph::Next, false).clicked() {
+                            self.guide_step = i;
+                        }
+                    });
+                });
+                if self.guide_step == i {
+                    ui.label(*body);
+                    if i == 0 {
+                        for f in items(&self.plan["advice"]["findings"])
+                            .iter()
+                            .filter(|v| v["level"] == "block")
+                        {
+                            hint(
+                                ui,
+                                &format!("{} • {}", text(&f["part"]), text(&f["action"])),
+                            );
+                        }
+                    }
+                    if i == 3 {
+                        hint(
+                            ui,
+                            if cfg!(windows) {
+                                "Windows • Disk Yönetimi üzerinden USB’nin modelini ve kapasitesini doğrulayın."
+                            } else {
+                                "Linux • Diskler uygulamasında USB’nin modelini ve kapasitesini doğrulayın."
+                            },
+                        );
+                    }
+                    if i == 4 {
+                        ui.monospace("USB/EFI/BOOT/BOOTx64.efi\nUSB/EFI/OC/config.plist\nUSB/com.apple.recovery.boot/");
+                    }
+                    ui.hyperlink_to("Dortania kılavuzunu aç", *url);
+                    controls::confirm(ui, &mut self.done[i], "Bu adımı tamamladım");
+                    if i < 6 && button(ui, "Sonraki adım", Glyph::Next, true).clicked() {
+                        self.guide_step += 1;
+                    }
+                }
+            });
+        }
+    }
     fn render(&mut self, ctx: &Context) {
         self.poll();
         let busy = self.worker.is_some();
-        let narrow = ctx.screen_rect().width() < 930.;
-        let margin = if narrow { 16 } else { 28 };
-        let border = Stroke::new(1_f32, LINE);
-        egui::TopBottomPanel::top("nav")
-            .frame(
-                Frame::new()
-                    .fill(PANEL)
-                    .inner_margin(egui::Margin::symmetric(margin, 13)),
-            )
+        let rail = if ctx.screen_rect().width() < 990. {
+            185.
+        } else {
+            222.
+        };
+        egui::SidePanel::left("rail")
+            .exact_width(rail)
+            .resizable(false)
+            .frame(Frame::new().fill(PANEL).inner_margin(14))
             .show(ctx, |ui| {
+                ui.add_space(13.);
                 ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(35., 37.), egui::Sense::hover());
-                    art::logo(ui.painter(), r.center(), 36.);
-                    ui.label(RichText::new("Hackintosh Installer").font(bold(18.)));
-                    if !narrow {
-                        pill(ui, env!("CARGO_PKG_VERSION"), MUTED);
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.add_enabled_ui(!busy, |ui| {
-                            if self.step > 0
-                                && button(ui, "Raporu kaydet", Glyph::Save, false).clicked()
-                            {
-                                if !self.version.is_empty()
-                                    && Version::parse(&self.version).is_err()
-                                {
-                                    self.error = "Önce geçerli bir hedef sürüm girin.".into();
-                                } else {
-                                    self.picker =
-                                        Some(Picker::new(ctx, Mode::Report, &self.folder));
-                                }
-                            }
-                            if self.step > 0
-                                && button(ui, "Yeniden tara", Glyph::Refresh, false).clicked()
-                            {
-                                *self = Self::default();
-                                let _ = self.advance(ctx);
-                            }
-                            if !self.saved.is_empty() && !narrow {
-                                hint(ui, &self.saved);
-                            }
-                        });
+                    let (r, _) = ui.allocate_exact_size(vec2(32., 40.), egui::Sense::hover());
+                    art::logo(ui.painter(), r.center(), 34.);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 1.;
+                        ui.label(RichText::new("Hackintosh").font(bold(18.)));
+                        hint(ui, "Installer  0.6.1");
                     });
                 });
-            });
-        egui::TopBottomPanel::bottom("footer")
-            .frame(
-                Frame::new()
-                    .fill(PANEL)
-                    .stroke(border)
-                    .inner_margin(egui::Margin::symmetric(margin, 13)),
-            )
-            .show(ctx, |ui| {
-                if !self.error.is_empty() {
-                    egui::ScrollArea::vertical()
-                        .id_salt("errors")
-                        .max_height(62.)
-                        .show(ui, |ui| {
-                            ui.colored_label(RED, &self.error);
-                        });
-                }
-                ui.horizontal(|ui| {
-                    if busy {
-                        ui.spinner();
-                        ui.label(&self.status);
-                        return;
+                ui.add_space(24.);
+                for (i, name) in PAGES.iter().enumerate() {
+                    if i == 5 {
+                        ui.separator();
                     }
-                    if (2..=3).contains(&self.step)
-                        && button(ui, "Geri", Glyph::Back, false).clicked()
-                    {
-                        self.back();
-                    }
-                    if self.step == 1 && !self.version.is_empty() {
-                        pill(ui, &format!("macOS {}", self.version), BLUE);
-                        if !narrow {
-                            hint(ui, field(&self.plan["advice"]["reason"]));
-                        }
-                    } else if self.step == 1 {
-                        let count = items(&self.plan["advice"]["findings"])
-                            .iter()
-                            .filter(|f| f["level"] == "block")
-                            .count();
-                        if count > 0 {
-                            pill(ui, &format!("{count} engel"), RED);
-                        }
-                        hint(ui, "Otomatik hedef seçilmedi");
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let name = match self.step {
-                            0 => "Tekrar dene",
-                            1 => "Çözümleri incele",
-                            2 if self.version.is_empty() => "Hedef seç",
-                            2 => "EFI planına geç",
-                            3 => "EFI taslağı oluştur",
-                            _ => "Yeni tarama",
-                        };
-                        let ready =
-                            self.step != 3 || (self.approved && !self.folder.trim().is_empty());
-                        if ui
-                            .add_enabled_ui(ready, |ui| button(ui, name, Glyph::Next, true))
-                            .inner
-                            .clicked()
-                        {
-                            if self.step == 2 && self.version.is_empty() {
-                                self.back();
+                    let (r, res) = ui
+                        .allocate_exact_size(vec2(ui.available_width(), 45.), egui::Sense::click());
+                    let p = ui.painter();
+                    let active = self.page == i;
+                    if active || res.hovered() || res.has_focus() {
+                        p.rect_filled(
+                            r,
+                            10,
+                            if active {
+                                C::from_rgb(237, 234, 255)
                             } else {
-                                if self.step == 4 {
-                                    *self = Self::default();
-                                }
-                                if let Err(e) = self.advance(ctx) {
-                                    self.error = e.to_string();
-                                }
-                            }
-                            ctx.request_repaint();
-                        }
-                    });
-                });
-            });
-        egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(egui::Margin::symmetric(margin,12))).show(ctx,|ui|{
-            ui.horizontal(|ui|{
-                for (i,step) in STEPS.iter().enumerate(){
-                    let active=i+1==self.step;
-                    let c=if active{MINT}else{MUTED};
-                    let response=ui.add(egui::Button::new(RichText::new(format!("0{}   {step}",i+1)).color(c).font(medium(14.))).fill(if active{C::from_rgb(22,51,54)}else{BG}).corner_radius(8));
-                    if response.clicked()&&!busy&&self.step<=3{
-                        if i+1<self.step{while i+1<self.step{self.back();}}
-                        else if i==self.step && (1..=2).contains(&self.step) && let Err(e)=self.advance(ctx){self.error=e.to_string();}
+                                BG
+                            },
+                        );
+                    }
+                    let color = if active { MINT } else { MUTED };
+                    controls::glyph(
+                        p,
+                        r.left_center() + vec2(20., 0.),
+                        [
+                            Glyph::Home,
+                            Glyph::Disk,
+                            Glyph::Version,
+                            Glyph::Check,
+                            Glyph::Folder,
+                            Glyph::Search,
+                        ][i],
+                        color,
+                    );
+                    p.text(
+                        r.left_center() + vec2(39., 0.),
+                        egui::Align2::LEFT_CENTER,
+                        name,
+                        medium(14.),
+                        color,
+                    );
+                    if res
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .clicked()
+                        && (self.step > 0 || i == 5)
+                    {
+                        self.navigate(i);
                     }
                 }
+                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                    hint(
+                        ui,
+                        if cfg!(windows) {
+                            "Windows   /   x86_64"
+                        } else {
+                            "Linux   /   x86_64"
+                        },
+                    );
+                    ui.separator();
+                    if !busy && button(ui, "Yeniden tara", Glyph::Refresh, false).clicked() {
+                        *self = Self::default();
+                        let _ = self.advance(ctx);
+                    }
+                });
             });
-            egui::ScrollArea::vertical().id_salt(("body",self.step)).auto_shrink([false,false]).show(ui,|ui|{
-                ui.add_enabled_ui(!busy,|ui|match self.step{
-                    0=>{
-                        let texture=self.texture.get_or_insert_with(||art::landscape(ctx));
-                        art::panorama(ui,texture,"YEREL DONANIM ANALİZİ",if busy{"Donanım taranıyor"}else{"Tarama tamamlanamadı"},"İşlemci, ekran kartı, anakart, ağ ve depolama bilgileri yerel olarak okunur.",MINT);
-                        if busy{ui.add(egui::ProgressBar::new(0.6).animate(true).fill(MINT));}
+        egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(22)).show(ctx,|ui|{
+            ui.horizontal(|ui|{
+                ui.label(RichText::new(PAGES[self.page]).font(bold(26.)));
+                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                    if self.step>0&&!busy&&(self.version.is_empty()||Version::parse(&self.version).is_ok())&&button(ui,"Raporu kaydet",Glyph::Save,false).clicked(){
+                        self.picker=Some(Picker::new(ctx,Mode::Report,&self.folder));
                     }
-                    1=>{
-                        self.banner(ui);
-                        if narrow{self.hardware(ui);self.versions(ui);}
-                        else{ui.columns(2,|cols|{self.hardware(&mut cols[0]);self.versions(&mut cols[1]);});}
+                    if !self.version.is_empty()&&ui.available_width()>148.{pill(ui,&format!("macOS {}",self.version),MINT);}
+                });
+            });
+            if !self.error.is_empty(){ui.colored_label(RED,&self.error);}
+            if !self.saved.is_empty(){ui.colored_label(GREEN,&self.saved);}
+            if busy{ui.horizontal(|ui|{ui.spinner();ui.label(&self.status);});}
+            if self.step==0&&self.page!=5{return}
+            ui.add_space(5.);
+            egui::ScrollArea::vertical().id_salt(("content",self.page,self.step)).auto_shrink([false,false]).show(ui,|ui|{
+                ui.add_enabled_ui(!busy,|ui|match self.page{
+                    0=>self.dashboard(ui),
+                    1=>self.hardware(ui),
+                    2=>{
+                        self.versions(ui);
+                        hint(ui,field(&self.plan["advice"]["reason"]));
+                        if button(ui,"Uyumluluğu incele",Glyph::Next,true).clicked(){self.navigate(3);}
                     }
-                    2=>self.review(ui),
-                    3=>self.prepare_ui(ui),
-                    _=>{
-                        let texture=self.texture.get_or_insert_with(||art::landscape(ctx));
-                        art::panorama(ui,texture,"OCVALIDATE BAŞARILI","EFI taslağı hazır","Doğrulama tamamlandı. Önyüklemeden önce ACPI, SMBIOS, USB ve platform yamalarını inceleyin.",MINT);
+                    3=>{
+                        if button(ui,if self.version.is_empty(){"Hedef sürüm seç"}else{"EFI hazırlığına geç"},Glyph::Next,true).clicked(){self.navigate(if self.version.is_empty(){2}else{4});}
+                        self.review(ui)
+                    }
+                    4 if self.step==4=>{
                         card(ui,|ui|{
-                            title(ui,"Çıktı klasörü");
+                            title(ui,"EFI taslağı doğrulandı");
                             hint(ui,&self.output.display().to_string());
-                            row(ui,"EFI/OC","config.plist, ACPI tabloları, kext ve UEFI dosyaları");
-                            row(ui,"report.json","Donanım ve uyumluluk değerlendirmesi");
-                            row(ui,"ocvalidate.log","OpenCore doğrulama günlüğü");
+                            ui.label("Kurulum-Rehberi.txt dosyasını açın. Önyükleme öncesinde kalan kontrolleri tamamlayın.");
                             if button(ui,"Klasörü aç",Glyph::Folder,false).clicked(){
                                 let cmd=if cfg!(windows){"explorer.exe"}else{"xdg-open"};
                                 if let Err(e)=std::process::Command::new(cmd).arg(&self.output).spawn(){self.error=e.to_string();}
                             }
+                            if button(ui,"Kurulum rehberi",Glyph::Next,true).clicked(){self.navigate(5);}
                         });
                     }
+                    4=>{
+                        self.prepare_ui(ui);
+                        let ready=self.approved&&destination(&self.folder).is_ok();
+                        if ui.add_enabled_ui(ready,|ui|button(ui,"EFI taslağı oluştur",Glyph::Next,true)).inner.clicked()&&let Err(e)=self.advance(ctx){self.error=e.to_string();}
+                    }
+                    _=>self.guide(ui)
                 });
             });
         });
@@ -1049,14 +1363,29 @@ mod tests {
         assert!(app.hw.is_null());
     }
     #[test]
+    fn navigation_enforces_target_and_resets_checklist() {
+        let mut app = scanned();
+        app.navigate(4);
+        assert_eq!(app.page, 2);
+        app.choose("13.0").unwrap();
+        app.navigate(4);
+        assert_eq!(app.step, 3);
+        app.navigate(5);
+        app.done[0] = true;
+        app.choose("14.0").unwrap();
+        assert!(!app.done[0]);
+    }
+    #[test]
     fn render_each_step_without_a_display() {
         let ctx = Context::default();
         style(&ctx);
         let mut app = scanned();
         app.version = "13.0".into();
         app.advance(&ctx).unwrap();
-        for size in [vec2(750., 520.), vec2(1152., 806.)] {
-            for step in 0..5 {
+        for size in [vec2(850., 560.), vec2(1200., 820.)] {
+            for page in 0..6 {
+                app.page = page;
+                let step = 1;
                 app.step = step;
                 let input = egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),

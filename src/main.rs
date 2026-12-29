@@ -8,6 +8,7 @@ mod config;
 mod graphics;
 #[cfg(feature = "gui")]
 mod gui;
+mod guide;
 mod package;
 mod platform;
 use graphics::Version;
