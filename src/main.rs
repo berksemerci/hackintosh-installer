@@ -242,13 +242,34 @@ fn main() -> Result<()> {
         println!("Medya doğrulandı.");
         return Ok(());
     }
+    if args == ["disks"] {
+        println!("DİKKAT: format-usb seçilen diskin tüm bölümlerini siler.");
+        for disk in media::format::disks()? {
+            println!("{}   {}", disk.label(), disk.code());
+        }
+        return Ok(());
+    }
+    if let [cmd, root, flag, code] = args.as_slice()
+        && cmd == "format-usb"
+        && flag == "--erase"
+    {
+        let list = media::format::disks()?;
+        let matches: Vec<_> = list.iter().filter(|d| d.code() == *code).collect();
+        let [disk] = matches.as_slice() else {
+            return Err("Tek bir USB seçmek için disks çıktısındaki silme kodu gerekli.".into());
+        };
+        println!("TÜM BÖLÜMLER SİLİNECEK: {}", disk.label());
+        media::format::prepare(Path::new(root), disk, code, |s| println!("{s}"))?;
+        println!("USB doğrulandı. Güvenle çıkarıp yeniden takın.");
+        return Ok(());
+    }
     if args == ["drives"] {
         for path in media::drives()? {
             println!("{}", path.display());
         }
         return Ok(());
     }
-    const HELP: &str = "hackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-kökü>\nhackintosh-installer recovery <draft>\nhackintosh-installer gui (GUI özelliğiyle)\nhackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]";
+    const HELP: &str = "hackintosh-installer disks | format-usb <draft> --erase <SIL-kodu> (tüm disk silinir)\nhackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-kökü>\nhackintosh-installer recovery <draft>\nhackintosh-installer gui (GUI özelliğiyle)\nhackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]";
     let (args, mut target) = match args.as_slice() {
         [rest @ .., flag, v] if flag == "--macos" => (rest, Some(Version::parse(v)?)),
         other => (other, None),

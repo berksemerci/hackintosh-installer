@@ -35,18 +35,28 @@ const PAGES: [&str; 7] = [
     "Recovery / USB",
 ];
 pub fn run() -> Result<()> {
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/logo.png"))?;
+    let logo = egui::ColorImage::from_rgba_unmultiplied(
+        [icon.width as usize, icon.height as usize],
+        &icon.rgba,
+    );
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_icon(icon)
+            .with_app_id("hackintosh-installer")
             .with_inner_size([1200., 820.])
             .with_min_inner_size([850., 560.]),
         ..Default::default()
     };
     eframe::run_native(
-        "Hackintosh Installer 0.7.0",
+        concat!("Hackintosh Installer ", env!("CARGO_PKG_VERSION")),
         opts,
         Box::new(|cc| {
             style(&cc.egui_ctx);
-            let mut wizard = Wizard::default();
+            let mut wizard = Wizard {
+                logo: Some(cc.egui_ctx.load_texture("logo", logo, Default::default())),
+                ..Default::default()
+            };
             wizard.advance(&cc.egui_ctx).expect("initial scan");
             Ok(Box::new(wizard))
         }),
@@ -107,10 +117,12 @@ enum Event {
     Scanned(Value),
     Media(String),
     Drives(Vec<PathBuf>),
+    Disks(Vec<crate::media::format::Disk>),
     Done(PathBuf),
     Error(String),
 }
 struct Wizard {
+    logo: Option<egui::TextureHandle>,
     step: usize,
     version: String,
     hw: Value,
@@ -133,6 +145,7 @@ struct Wizard {
 impl Default for Wizard {
     fn default() -> Self {
         Self {
+            logo: None,
             step: 0,
             version: String::new(),
             hw: Value::Null,
@@ -299,6 +312,7 @@ impl Wizard {
                 }
                 Event::Media(s) => self.media.result = s,
                 Event::Drives(list) => self.media.set_drives(list),
+                Event::Disks(list) => self.media.set_disks(list),
                 Event::Error(e) => self.error = e,
             }
             self.worker = None;
@@ -1155,12 +1169,13 @@ impl Wizard {
             .show(ctx, |ui| {
                 ui.add_space(13.);
                 ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(32., 40.), egui::Sense::hover());
-                    art::logo(ui.painter(), r.center(), 34.);
+                    if let Some(logo) = &self.logo {
+                        ui.image((logo.id(), vec2(38., 38.)));
+                    }
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.;
                         ui.label(RichText::new("Hackintosh").font(bold(18.)));
-                        hint(ui, "Installer  0.7.0");
+                        hint(ui, concat!("Installer  ", env!("CARGO_PKG_VERSION")));
                     });
                 });
                 ui.add_space(24.);

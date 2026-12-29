@@ -26,7 +26,7 @@ pub const STEPS: [(&str, &str, &str); 7] = [
     ),
     (
         "Kurtarma USB’sini hazırlayın",
-        "Recovery / USB sayfasında report.json içeren taslağı seçin. Python 3.8+ ile Apple Recovery dosyalarını indirin. Yedeklediğiniz ayrı bir USB üzerinde FAT32 bölümü hazırlayın. Biçimlendirme verileri siler. Listeyi yenileyin, USB kökünü doğrulayın ve yazmayı onaylayın. Doğrulama tamamlanana kadar belleği çıkarmayın.",
+        "Recovery / USB sayfasında taslağı seçip Python 3.8+ ile Recovery indirin. Verilerinizi yedekleyin. Mevcut FAT32 bölümüne kopyalayabilir veya otomatik bölümlemeyi seçebilirsiniz. İkinci seçenek tüm USB diskini siler. Windows için yönetici yetkisi gerekir. Linux için bölümleri ayırın. Model ve seri numarasını kontrol edip silme kodunu girin. Doğrulama bitene kadar belleği çıkarmayın.",
         USB,
     ),
     (

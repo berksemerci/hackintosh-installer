@@ -13,6 +13,7 @@ use std::{
 
 const MIB: u64 = 1024 * 1024;
 type Files = Vec<(String, PathBuf)>;
+pub mod format;
 
 fn collect(src: &Path, prefix: &str, out: &mut Files) -> Result<()> {
     if fs::symlink_metadata(src)?.is_symlink() {
@@ -248,8 +249,7 @@ fn copy_volume(files: &Files, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn build(root: &Path, dest: &Path, usb: bool, progress: impl Fn(&str)) -> Result<()> {
-    progress("EFI ve Recovery doğrulanıyor…");
+fn validated(root: &Path) -> Result<(Files, u64)> {
     let files = manifest(root)?;
     let oc = recovery::archive(root)?;
     crate::config::validate(&oc, &root.join("EFI/OC/config.plist"), None)?;
@@ -258,6 +258,12 @@ pub fn build(root: &Path, dest: &Path, usb: bool, progress: impl Fn(&str)) -> Re
     for (_, src) in &files {
         needed += fs::metadata(src)?.len();
     }
+    Ok((files, needed))
+}
+
+pub fn build(root: &Path, dest: &Path, usb: bool, progress: impl Fn(&str)) -> Result<()> {
+    progress("EFI ve Recovery doğrulanıyor…");
+    let (files, needed) = validated(root)?;
     progress("Dosyalar yazılıyor ve SHA-256 ile karşılaştırılıyor…");
     if usb {
         if !drives()?.contains(&dest.to_owned()) {

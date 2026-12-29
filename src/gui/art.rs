@@ -2,23 +2,6 @@
 use super::*;
 use egui::{Pos2, Rect};
 
-pub(super) fn logo(p: &egui::Painter, c: Pos2, s: f32) {
-    for (offset, color) in [
-        (0.18, C::from_rgb(54, 104, 157)),
-        (0., C::from_rgb(37, 170, 180)),
-        (-0.18, MINT),
-    ] {
-        let anchor = c + vec2(0., offset * s);
-        let pts = [(-0.48, 0.), (0., -0.26), (0.48, 0.), (0., 0.26)]
-            .map(|(x, y)| anchor + vec2(x * s, y * s));
-        p.add(egui::Shape::convex_polygon(
-            pts.to_vec(),
-            color,
-            Stroke::new(1_f32, BG),
-        ));
-    }
-}
-
 pub(super) fn icon(p: &egui::Painter, c: Pos2, kind: &str, color: C) {
     let stroke = Stroke::new(1.55_f32, color);
     let line = |a, b, d, e| {

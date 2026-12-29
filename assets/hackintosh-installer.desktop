@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hackintosh Installer
+Exec=hackintosh-installer gui
+Icon=hackintosh-installer
+Terminal=false
+Categories=System;Utility;
+StartupWMClass=hackintosh-installer

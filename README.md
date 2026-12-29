@@ -1,8 +1,33 @@
-# Hackintosh Installer
+# <img src="assets/logo.png" width="52" alt=""> Hackintosh Installer
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.7.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
+Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.8.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
 
-## v0.7 • Recovery ve USB
+## v0.8 • Otomatik USB hazırlama
+
+**Bu seçenek seçilen fiziksel diskteki bütün bölümleri siler.** Geri alma yoktur. Önce yedek alın. Taslağı ve programı başka bir diskte tutun. İşlem güvenli veri imhası sağlamaz.
+
+1. Recovery indirmesini tamamlayın. **Recovery / USB → Otomatik bölümleme ve biçimlendirme** altında fiziksel USB disklerini tarayın. 512 bayt mantıksal sektörlü, seri numarası okunabilen, 1 GiB–2 TiB diskler desteklenir.
+2. Modeli, seri numarasını ve kapasiteyi kontrol edin. İlgili diskin silme kodunu yazın, kutuyu işaretleyin ve işlemi başlatın. Güç ve USB bağlantısını kesmeyin.
+3. Windows’ta yönetici yetkisi gerekir. Etkin MBR bölümü en fazla 30 GiB olarak oluşturulur ve FAT32 biçimlendirilir. Linux’ta çıkarılabilir USB’nin tüm bölümlerini önce ayırın. lsblk, geçici görüntü alanı ve aygıta okuma/yazma izni gerekir. Asistan MBR ve FAT32 içeren doğrulanmış görüntüyü aygıta yazar. Bölüm kurulum dosyalarının boyutuna göre ayrılır. Her iki platformda da kalan alan ayrılmamış olur.
+4. Doğrulama tamamlanınca belleği güvenle çıkarıp yeniden takın. UEFI üzerinden USB’yi seçin. EFI taslağının donanımınıza uygunluğunu ayrıca kontrol edin.
+
+Komut satırında önce `hackintosh-installer disks` ile hedefi belirleyin. Aşağıdaki yer tutucuyu yalnızca silmek istediğiniz USB’nin koduyla değiştirin.
+
+```text
+hackintosh-installer format-usb draft --erase SIL-XXXXXXXX
+```
+
+### Uygulama simgesi
+
+Windows derlemesi çok boyutlu simgeyi EXE içine gömer. Pencere ve yan menü aynı [logoyu](assets/logo.svg) kullanır. [Favicon](assets/favicon.ico) ayrıca sunulur. Linux masaüstü menüsü için derlemeden sonra aşağıdaki dosyaları kurun. Kullanıcının PATH değişkeninde ~/.local/bin olmalıdır.
+
+```sh
+install -Dm755 target/release/hackintosh-installer ~/.local/bin/hackintosh-installer
+install -Dm644 assets/logo.png ~/.local/share/icons/hicolor/256x256/apps/hackintosh-installer.png
+install -Dm644 assets/hackintosh-installer.desktop ~/.local/share/applications/hackintosh-installer.desktop
+```
+
+## Recovery ve biçimlendirmeden USB hazırlama
 
 1. EFI hazırlığında macOS hedefini belirleyin ve taslağı oluşturun. Donanım engellerini giderin. Python 3.8+ kurulu ve PATH üzerinde olmalı.
 2. **Recovery / USB** sayfasında `report.json` içeren taslağı seçip indirmeyi başlatın. En az 2 GiB boş alan gerekir. OpenCore macrecovery aracı Apple’dan kurtarma ortamını indirir. Sunulan sürüm Apple’a bağlıdır. Tam kurulum için internet gerekir.
@@ -18,7 +43,7 @@ hackintosh-installer drives
 hackintosh-installer usb draft /media/user/USB
 ```
 
-**Bu taslağı doğrudan önyükleme için kullanmayın.** Proje USB biçimlendirmez, sistem EFI bölümünü bağlamaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
+**Bu taslağı doğrudan önyükleme için kullanmayın.** Sistem EFI bölümü bağlanmaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
 
 ![Örnek Z390 ve RX 6600 XT profiliyle grafik arayüz](docs/wizard.png)
 
@@ -33,7 +58,7 @@ Derlenmiş uygulamayı çift tıklayarak veya `hackintosh-installer gui` ile aç
 
 ## Kurulum yardımı
 
-Sol menüdeki [Kurulum rehberi](docs/guide.png) yedi adım içerir. Genel bakıştaki engelleri kontrol ettikten sonra sistem yedeği, EFI denetimi, kurtarma USB’si, klasör yapısı, ilk açılış ve kurulum sonrası testleri sırayla inceleyin. Windows ve Linux için ayrı USB kılavuzu bağlantıları bulunur. Asistan diskleri biçimlendirmez ve macOS kurulumu başlatmaz.
+Sol menüdeki [Kurulum rehberi](docs/guide.png) yedi adım içerir. Genel bakıştaki engelleri kontrol ettikten sonra sistem yedeği, EFI denetimi, kurtarma USB’si, klasör yapısı, ilk açılış ve kurulum sonrası testleri sırayla inceleyin. Windows ve Linux için ayrı USB kılavuzu bağlantıları bulunur. Asistan macOS kurulumunu başlatmaz.
 
 Her başarılı taslakta `draft/Kurulum-Rehberi.txt` otomatik oluşur. Güncel işaretleri ve aygıta özel uyarıları saklamak için **Rehberi kaydet** ile boş bir klasör seçin. Aynı adda bir dosya varsa üzerine yazılmaz. Yeniden tarama ve hedef değişikliği işaretleri sıfırlar.
 
