@@ -3,7 +3,7 @@ license = "GPL-3.0-only"
 repository = "https://github.com/berksemerci/hackintosh-installer"
 description = "Hardware inventory and OpenCore staging assistant for Windows and Linux"
 name = "hackintosh-installer"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
 
 [features]
@@ -12,6 +12,9 @@ gui = ["dep:eframe"]
 
 [dependencies]
 eframe = { optional = true, version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+fatfs = { version = "0.3.6", default-features = false, features = ["std", "alloc"] }
+fs2 = "0.4"
+fscommon = "0.1.1"
 getrandom = "0.4"
 plist = { version = "1", default-features = false }
 serde_json = "1.0.157"

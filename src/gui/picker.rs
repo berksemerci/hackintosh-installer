@@ -20,6 +20,7 @@ struct Entry {
 }
 pub(super) struct Picker {
     pub(super) guide: bool,
+    pub(super) media: bool,
     mode: Mode,
     dir: PathBuf,
     address: String,
@@ -102,6 +103,7 @@ impl Picker {
         places.push(("Dosya sistemi".into(), "/".into(), Glyph::Disk));
         let mut picker = Self {
             guide: false,
+            media: false,
             mode,
             dir: PathBuf::new(),
             address: String::new(),
@@ -172,7 +174,9 @@ impl Picker {
                         if report {
                             "Donanım raporunu kaydet"
                         } else {
-                            if self.guide {
+                            if self.media {
+                                "EFI taslağını seçin"
+                            } else if self.guide {
                                 "Rehberin kaydedileceği klasör"
                             } else {
                                 "EFI için ana klasör seçin"

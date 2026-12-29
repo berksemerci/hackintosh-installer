@@ -89,6 +89,7 @@ pub fn prepare_with(plan: &Value, root: &Path, progress: impl Fn(&str)) -> Resul
         let bytes = download(entry)?;
         extract(name, &bytes, &draft)?;
         if name == "OpenCore" {
+            fs::write(draft.join("OpenCore.zip"), &bytes)?;
             archive = Some(bytes);
         }
     }

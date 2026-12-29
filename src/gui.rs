@@ -9,6 +9,7 @@ use std::{
 
 mod art;
 mod controls;
+mod media_ui;
 mod picker;
 use crate::advisor::items;
 use controls::{Glyph, button, field_box};
@@ -24,13 +25,14 @@ const BLUE: C = C::from_rgb(65, 100, 201);
 const GOLD: C = C::from_rgb(155, 87, 4);
 const RED: C = C::from_rgb(190, 42, 64);
 const GREEN: C = C::from_rgb(4, 121, 94);
-const PAGES: [&str; 6] = [
+const PAGES: [&str; 7] = [
     "Genel bakış",
     "Donanım",
     "macOS seçimi",
     "Uyumluluk",
     "EFI hazırlığı",
     "Kurulum rehberi",
+    "Recovery / USB",
 ];
 pub fn run() -> Result<()> {
     let opts = eframe::NativeOptions {
@@ -40,7 +42,7 @@ pub fn run() -> Result<()> {
         ..Default::default()
     };
     eframe::run_native(
-        "Hackintosh Installer 0.6.1",
+        "Hackintosh Installer 0.7.0",
         opts,
         Box::new(|cc| {
             style(&cc.egui_ctx);
@@ -103,6 +105,8 @@ fn style(ctx: &Context) {
 enum Event {
     Progress(String),
     Scanned(Value),
+    Media(String),
+    Drives(Vec<PathBuf>),
     Done(PathBuf),
     Error(String),
 }
@@ -124,6 +128,7 @@ struct Wizard {
     filter: String,
     saved: String,
     picker: Option<Picker>,
+    media: media_ui::Media,
 }
 impl Default for Wizard {
     fn default() -> Self {
@@ -145,6 +150,7 @@ impl Default for Wizard {
             filter: String::new(),
             saved: String::new(),
             picker: None,
+            media: Default::default(),
         }
     }
 }
@@ -286,9 +292,13 @@ impl Wizard {
                     {
                         self.plan = report;
                     }
+                    self.media = media_ui::Media::default();
+                    self.media.root = dir.display().to_string();
                     self.output = dir;
                     self.step = 4;
                 }
+                Event::Media(s) => self.media.result = s,
+                Event::Drives(list) => self.media.set_drives(list),
                 Event::Error(e) => self.error = e,
             }
             self.worker = None;
@@ -726,8 +736,16 @@ impl Wizard {
         };
         self.picker = None;
         match answer {
-            Choice::Cancel => self.guide_save = false,
+            Choice::Cancel => {
+                self.guide_save = false;
+                self.media.browsing = false;
+            }
             Choice::Picked(Mode::Folder, path) => {
+                if self.media.browsing {
+                    self.media = media_ui::Media::default();
+                    self.media.root = path.display().to_string();
+                    return;
+                }
                 if self.guide_save {
                     use std::io::Write;
                     let dest = path.join("Kurulum-Rehberi.txt");
@@ -781,6 +799,9 @@ impl Wizard {
         if page == 2 && self.step == 4 {
             self.step = 1;
             self.approved = false;
+        }
+        if page == 6 && self.page != page {
+            self.media.reset_target();
         }
         self.page = page;
         self.error.clear();
@@ -1139,7 +1160,7 @@ impl Wizard {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.;
                         ui.label(RichText::new("Hackintosh").font(bold(18.)));
-                        hint(ui, "Installer  0.6.1");
+                        hint(ui, "Installer  0.7.0");
                     });
                 });
                 ui.add_space(24.);
@@ -1173,6 +1194,7 @@ impl Wizard {
                             Glyph::Check,
                             Glyph::Folder,
                             Glyph::Search,
+                            Glyph::Save,
                         ][i],
                         color,
                     );
@@ -1186,7 +1208,7 @@ impl Wizard {
                     if res
                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                         .clicked()
-                        && (self.step > 0 || i == 5)
+                        && (self.step > 0 || i >= 5)
                     {
                         self.navigate(i);
                     }
@@ -1220,7 +1242,7 @@ impl Wizard {
             if !self.error.is_empty(){ui.colored_label(RED,&self.error);}
             if !self.saved.is_empty(){ui.colored_label(GREEN,&self.saved);}
             if busy{ui.horizontal(|ui|{ui.spinner();ui.label(&self.status);});}
-            if self.step==0&&self.page!=5{return}
+            if self.step==0&&self.page<5{return}
             ui.add_space(5.);
             egui::ScrollArea::vertical().id_salt(("content",self.page,self.step)).auto_shrink([false,false]).show(ui,|ui|{
                 ui.add_enabled_ui(!busy,|ui|match self.page{
@@ -1244,7 +1266,8 @@ impl Wizard {
                                 let cmd=if cfg!(windows){"explorer.exe"}else{"xdg-open"};
                                 if let Err(e)=std::process::Command::new(cmd).arg(&self.output).spawn(){self.error=e.to_string();}
                             }
-                            if button(ui,"Kurulum rehberi",Glyph::Next,true).clicked(){self.navigate(5);}
+                            if button(ui,"Recovery ve USB",Glyph::Save,true).clicked(){self.navigate(6);}
+                            if button(ui,"Kurulum rehberi",Glyph::Next,false).clicked(){self.navigate(5);}
                         });
                     }
                     4=>{
@@ -1252,6 +1275,7 @@ impl Wizard {
                         let ready=self.approved&&destination(&self.folder).is_ok();
                         if ui.add_enabled_ui(ready,|ui|button(ui,"EFI taslağı oluştur",Glyph::Next,true)).inner.clicked()&&let Err(e)=self.advance(ctx){self.error=e.to_string();}
                     }
+                    6=>self.media_ui(ui),
                     _=>self.guide(ui)
                 });
             });
@@ -1383,7 +1407,7 @@ mod tests {
         app.version = "13.0".into();
         app.advance(&ctx).unwrap();
         for size in [vec2(850., 560.), vec2(1200., 820.)] {
-            for page in 0..6 {
+            for page in 0..7 {
                 app.page = page;
                 let step = 1;
                 app.step = step;

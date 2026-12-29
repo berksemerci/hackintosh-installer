@@ -9,8 +9,10 @@ mod graphics;
 #[cfg(feature = "gui")]
 mod gui;
 mod guide;
+mod media;
 mod package;
 mod platform;
+mod recovery;
 use graphics::Version;
 
 #[cfg(windows)]
@@ -223,7 +225,30 @@ fn main() -> Result<()> {
     if args.is_empty() || args == ["gui"] {
         return gui::run();
     }
-    const HELP: &str = "hackintosh-installer gui (GUI özelliğiyle)\nhackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]";
+    if let [cmd, folder] = args.as_slice()
+        && cmd == "recovery"
+    {
+        let root = Path::new(folder);
+        recovery::run(root, &recovery::archive(root)?, true)?;
+        println!("Recovery indirildi ve doğrulandı.");
+        return Ok(());
+    }
+    if let [cmd, root, dest] = args.as_slice()
+        && matches!(cmd.as_str(), "image" | "usb")
+    {
+        media::build(Path::new(root), Path::new(dest), cmd == "usb", |s| {
+            println!("{s}")
+        })?;
+        println!("Medya doğrulandı.");
+        return Ok(());
+    }
+    if args == ["drives"] {
+        for path in media::drives()? {
+            println!("{}", path.display());
+        }
+        return Ok(());
+    }
+    const HELP: &str = "hackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-kökü>\nhackintosh-installer recovery <draft>\nhackintosh-installer gui (GUI özelliğiyle)\nhackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]";
     let (args, mut target) = match args.as_slice() {
         [rest @ .., flag, v] if flag == "--macos" => (rest, Some(Version::parse(v)?)),
         other => (other, None),

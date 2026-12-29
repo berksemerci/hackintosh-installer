@@ -1,8 +1,24 @@
 # Hackintosh Installer
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.6.1 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
+Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.7.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
 
-**Bu taslağı doğrudan önyükleme için kullanmayın.** Proje macOS görüntüsü indirmez, USB biçimlendirmez, sistem EFI bölümünü bağlamaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
+## v0.7 • Recovery ve USB
+
+1. EFI hazırlığında macOS hedefini belirleyin ve taslağı oluşturun. Donanım engellerini giderin. Python 3.8+ kurulu ve PATH üzerinde olmalı.
+2. **Recovery / USB** sayfasında `report.json` içeren taslağı seçip indirmeyi başlatın. En az 2 GiB boş alan gerekir. OpenCore macrecovery aracı Apple’dan kurtarma ortamını indirir. Sunulan sürüm Apple’a bağlıdır. Tam kurulum için internet gerekir.
+3. Yedeklediğiniz bir USB’de bağlı bir FAT32 bölümü hazırlayın ([Windows](https://dortania.github.io/OpenCore-Install-Guide/installer-guide/winblows-install.html) veya [Linux](https://dortania.github.io/OpenCore-Install-Guide/installer-guide/linux-install.html)). Listeyi yenileyin, hedefi kontrol edip onaylayın. Mevcut `EFI` veya `com.apple.recovery.boot` klasörlerinin üzerine yazılmaz. Alternatif olarak MBR/FAT32 içeren bir `.img` oluşturabilirsiniz. Görüntüyü ayrı bir araçla diske yazmak hedefteki verileri siler.
+4. Yazma öncesinde ocvalidate ve Recovery doğrulaması, sonrasında dosya bazında SHA-256 kontrolü yapılır. USB’yi güvenle çıkarın ve UEFI açılış menüsünden seçin. OpenCore’da Recovery görünmezse boşluk tuşuna basın.
+
+Son komutta kendi USB kökünüzü kullanın (Windows örneği `E:\`).
+
+```text
+hackintosh-installer recovery draft
+hackintosh-installer image draft recovery.img
+hackintosh-installer drives
+hackintosh-installer usb draft /media/user/USB
+```
+
+**Bu taslağı doğrudan önyükleme için kullanmayın.** Proje USB biçimlendirmez, sistem EFI bölümünü bağlamaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
 
 ![Örnek Z390 ve RX 6600 XT profiliyle grafik arayüz](docs/wizard.png)
 

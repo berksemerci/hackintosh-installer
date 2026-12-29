@@ -26,7 +26,7 @@ pub const STEPS: [(&str, &str, &str); 7] = [
     ),
     (
         "Kurtarma USB’sini hazırlayın",
-        "Yalnızca içeriğini yedeklediğiniz ayrı bir USB kullanın. Biçimlendirme verileri siler. Aşağıdaki platform kılavuzunda FAT32 bölümünü hazırlayın. OpenCore paketindeki Utilities/macrecovery aracını Python 3 ile kullanarak Apple kurtarma dosyalarını indirin. Hedef sürümü indirme öncesi kontrol edin.",
+        "Recovery / USB sayfasında report.json içeren taslağı seçin. Python 3.8+ ile Apple Recovery dosyalarını indirin. Yedeklediğiniz ayrı bir USB üzerinde FAT32 bölümü hazırlayın. Biçimlendirme verileri siler. Listeyi yenileyin, USB kökünü doğrulayın ve yazmayı onaylayın. Doğrulama tamamlanana kadar belleği çıkarmayın.",
         USB,
     ),
     (
