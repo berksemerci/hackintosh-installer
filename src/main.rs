@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#![cfg_attr(
+    all(windows, feature = "gui", not(test)),
+    windows_subsystem = "windows"
+)]
 use serde_json::{Value, json};
 use std::{error::Error, fs, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 mod advisor;
 mod compat;
 mod config;
+mod efi;
 mod graphics;
 #[cfg(feature = "gui")]
 mod gui;
@@ -14,6 +19,18 @@ mod package;
 mod platform;
 mod recovery;
 use graphics::Version;
+
+fn command(exe: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    let cmd = std::process::Command::new(exe);
+    #[cfg(windows)]
+    let cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = cmd;
+        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW, including during the initial scan
+        cmd
+    };
+    cmd
+}
 
 #[cfg(windows)]
 fn scan() -> Result<Value> {
@@ -37,7 +54,7 @@ $bios=try { (Get-CimInstance Win32_BIOS | Select-Object -First 1).SMBIOSBIOSVers
 $storage=try { @(Get-CimInstance Win32_DiskDrive | ForEach-Object { @{model=$_.Model;bytes=$_.Size;firmware=$_.FirmwareRevision} }) } catch { $null }
 @{cores=$cpu.NumberOfCores;threads=$cpu.NumberOfLogicalProcessors;memory_bytes=$ram;board_vendor=$board.Manufacturer;bios=$bios;disk_details=@($storage);chassis_type=$chassis; disks=if ($null -eq $disks) { $null } else { ,@($disks) }; cpu=$cpu.Name; board=$board.Product; pci=$devices} | ConvertTo-Json -Depth 4 -Compress
 "#;
-    let out = std::process::Command::new("powershell.exe")
+    let out = crate::command("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()?;
     if !out.status.success() {
@@ -225,6 +242,14 @@ fn main() -> Result<()> {
     if args.is_empty() || args == ["gui"] {
         return gui::run();
     }
+    #[cfg(all(windows, feature = "gui", not(test)))]
+    {
+        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        // SAFETY: attach only to the existing parent console; no pointers are passed.
+        unsafe {
+            AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
     if let [cmd, folder] = args.as_slice()
         && cmd == "recovery"
     {
@@ -240,6 +265,31 @@ fn main() -> Result<()> {
             println!("{s}")
         })?;
         println!("Medya doğrulandı.");
+        return Ok(());
+    }
+    if args.first().is_some_and(|s| s.starts_with("efi-")) {
+        let list = efi::volumes()?;
+        let find = |s: &String| {
+            list.iter()
+                .find(|v| v.root == Path::new(s))
+                .ok_or("Bölüm bulunamadı. efi-list ile kontrol edin.")
+        };
+        let (src,dst,job)=match args.as_slice(){
+            [cmd] if cmd=="efi-list"=>{
+                for v in &list{
+                    println!("{}",v.label());
+                    if v.root.join("EFI/OC").is_dir(){for row in efi::inventory(&v.root)?{println!("  {row}")}}
+                }
+                return Ok(())
+            }
+            [cmd,usb,esp,flag] if cmd=="efi-copy" && flag=="--confirm"=>(find(usb)?,find(esp)?,efi::Job::Transfer),
+            [cmd,path,mode,flag] if cmd=="efi-update" && flag=="--confirm" && matches!(mode.as_str(),"core"|"kexts"|"all")=>{
+                let v=find(path)?;
+                (v,v,efi::Job::Update{core:mode!="kexts",kexts:mode!="core"})
+            }
+            _=>return Err("efi-list | efi-copy <usb> <esp> --confirm | efi-update <kök> <core|kexts|all> --confirm".into())
+        };
+        println!("{}", efi::apply(src, dst, job, |s| println!("{s}"))?);
         return Ok(());
     }
     if args == ["disks"] {

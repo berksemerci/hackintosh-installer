@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::{Path, Result, Value as Json, fs};
 use plist::{Dictionary, Value};
-use std::process::Command;
 
 const APPLE: &str = "7C436110-AB2A-4BBB-A880-FE41995C9F82";
 const ORDER: [&str; 8] = [
@@ -227,7 +226,7 @@ pub fn validate(archive: &[u8], config: &Path, log: Option<&Path>) -> Result<Str
     let (dir, tool) = utility(archive, "ocvalidate")?;
     // Use a fixed filename so paths with non-ASCII characters work on Windows.
     fs::copy(config, dir.path().join("config.plist"))?;
-    let output = Command::new(tool)
+    let output = crate::command(tool)
         .current_dir(dir.path())
         .arg("config.plist")
         .output()?;

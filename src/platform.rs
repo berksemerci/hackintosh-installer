@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::{Path, Result, Value, fs, graphics::Version};
 use serde_json::json;
-use std::{
-    io::{Cursor, Read},
-    process::Command,
-};
+use std::io::{Cursor, Read};
 const ALT: &str = "SSDT-PLUG-ALT.aml";
 
 // The chassis codes come from SMBIOS Type 3, exposed by CIM and Linux DMI.
@@ -154,7 +151,7 @@ pub fn stage(
 
 pub fn identity(generic: &mut plist::Dictionary, model: &str, archive: &[u8]) -> Result<()> {
     let (dir, tool) = crate::config::utility(archive, "macserial")?;
-    let output = Command::new(tool)
+    let output = crate::command(tool)
         .current_dir(dir.path())
         .args(["-g", "-m", model, "-n", "1"])
         .output()?;

@@ -46,7 +46,7 @@ fn python() -> Result<Command> {
         if !cfg!(windows) && exe == "py" {
             continue;
         }
-        let mut cmd = Command::new(exe);
+        let mut cmd = crate::command(exe);
         cmd.args(flags).arg("-I");
         if cmd
             .arg("-c")
@@ -54,7 +54,7 @@ fn python() -> Result<Command> {
             .output()
             .is_ok_and(|o| o.status.success())
         {
-            let mut cmd = Command::new(exe);
+            let mut cmd = crate::command(exe);
             cmd.args(flags).arg("-I");
             return Ok(cmd);
         }

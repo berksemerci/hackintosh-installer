@@ -94,8 +94,8 @@ fn linux_disk(d: &Value) -> Option<Disk> {
 }
 
 #[cfg(windows)]
-fn windows(action: &str) -> Command {
-    let mut cmd = Command::new(
+fn windows(action: &str) -> std::process::Command {
+    let mut cmd = crate::command(
         PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default())
             .join(r"System32\WindowsPowerShell\v1.0\powershell.exe"),
     );
@@ -112,7 +112,7 @@ pub fn disks() -> Result<Vec<Disk>> {
     #[cfg(windows)]
     let out = windows("list").output()?;
     #[cfg(target_os = "linux")]
-    let out = Command::new("lsblk")
+    let out = crate::command("lsblk")
         .args([
             "-Jbo",
             "NAME,PATH,TYPE,TRAN,MODEL,SERIAL,SIZE,RO,RM,MOUNTPOINTS,LOG-SEC,MAJ:MIN",
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn simulated_windows_storage() {
         assert!(
-            Command::new("powershell.exe")
+            crate::command("powershell.exe")
                 .args([
                     "-NoProfile",
                     "-NonInteractive",

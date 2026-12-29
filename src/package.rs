@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use super::{Path, Result, Value, fs};
 use sha2::{Digest, Sha256};
-use std::{
-    io::{self, Cursor},
-    process::Command,
-};
+use std::io::{self, Cursor};
 
 pub(crate) fn verify(bytes: &[u8], expected: &str) -> Result<()> {
     let actual = Sha256::digest(bytes)
@@ -17,7 +14,7 @@ pub(crate) fn verify(bytes: &[u8], expected: &str) -> Result<()> {
     Ok(())
 }
 
-fn extract(name: &str, bytes: &[u8], root: &Path) -> Result<()> {
+pub(crate) fn extract(name: &str, bytes: &[u8], root: &Path) -> Result<()> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes))?;
     let mut written = vec![];
     let marker = format!("{name}.kext/");
@@ -107,7 +104,7 @@ pub fn download(entry: &Value) -> Result<Vec<u8>> {
     let url = entry["url"].as_str().ok_or("URL")?;
 
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let output = Command::new(curl)
+    let output = crate::command(curl)
         .args([
             "-q",
             "-fsSL",
@@ -264,6 +261,7 @@ mod tests {
                 Ok(data)
             })?;
             let draft = root.join("draft");
+            crate::efi::validate(&draft.join("EFI"), &oc)?;
             let path = draft.join("EFI/OC/config.plist");
             let report: Value = serde_json::from_slice(&fs::read(draft.join("report.json"))?)?;
             assert_eq!(report["validation"]["passed"], true);

@@ -9,6 +9,7 @@ use std::{
 
 mod art;
 mod controls;
+mod maintenance;
 mod media_ui;
 mod picker;
 use crate::advisor::items;
@@ -25,7 +26,7 @@ const BLUE: C = C::from_rgb(65, 100, 201);
 const GOLD: C = C::from_rgb(155, 87, 4);
 const RED: C = C::from_rgb(190, 42, 64);
 const GREEN: C = C::from_rgb(4, 121, 94);
-const PAGES: [&str; 7] = [
+const PAGES: [&str; 8] = [
     "Genel bakış",
     "Donanım",
     "macOS seçimi",
@@ -33,6 +34,7 @@ const PAGES: [&str; 7] = [
     "EFI hazırlığı",
     "Kurulum rehberi",
     "Recovery / USB",
+    "EFI bakımı",
 ];
 pub fn run() -> Result<()> {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/logo.png"))?;
@@ -116,6 +118,8 @@ enum Event {
     Progress(String),
     Scanned(Value),
     Media(String),
+    Maintained(String),
+    Volumes(Vec<crate::efi::Volume>),
     Drives(Vec<PathBuf>),
     Disks(Vec<crate::media::format::Disk>),
     Done(PathBuf),
@@ -141,6 +145,7 @@ struct Wizard {
     saved: String,
     picker: Option<Picker>,
     media: media_ui::Media,
+    maintenance: maintenance::Maintenance,
 }
 impl Default for Wizard {
     fn default() -> Self {
@@ -164,6 +169,7 @@ impl Default for Wizard {
             saved: String::new(),
             picker: None,
             media: Default::default(),
+            maintenance: Default::default(),
         }
     }
 }
@@ -311,6 +317,13 @@ impl Wizard {
                     self.step = 4;
                 }
                 Event::Media(s) => self.media.result = s,
+                Event::Maintained(s) => self.maintenance.result = s,
+                Event::Volumes(list) => {
+                    if list.is_empty() {
+                        self.error="FAT32 USB veya sistem EFI bölümü bulunamadı. Bölüm bağlantısını ve izinleri denetleyin.".into();
+                    }
+                    self.maintenance.list = list;
+                }
                 Event::Drives(list) => self.media.set_drives(list),
                 Event::Disks(list) => self.media.set_disks(list),
                 Event::Error(e) => self.error = e,
@@ -382,7 +395,12 @@ impl Wizard {
                     Ok(Event::Done(root.join("draft")))
                 });
             }
-            _ => *self = Self::default(),
+            _ => {
+                *self = Self {
+                    logo: self.logo.take(),
+                    ..Default::default()
+                }
+            }
         }
         Ok(())
     }
@@ -817,6 +835,9 @@ impl Wizard {
         if page == 6 && self.page != page {
             self.media.reset_target();
         }
+        if self.page != page && page == 7 {
+            self.maintenance = Default::default();
+        }
         self.page = page;
         self.error.clear();
         if self.step > 0 && self.step != 4 {
@@ -1183,8 +1204,17 @@ impl Wizard {
                     if i == 5 {
                         ui.separator();
                     }
-                    let (r, res) = ui
-                        .allocate_exact_size(vec2(ui.available_width(), 45.), egui::Sense::click());
+                    let (r, res) = ui.allocate_exact_size(
+                        vec2(
+                            ui.available_width(),
+                            if ui.max_rect().height() < 640. {
+                                34.
+                            } else {
+                                45.
+                            },
+                        ),
+                        egui::Sense::click(),
+                    );
                     let p = ui.painter();
                     let active = self.page == i;
                     if active || res.hovered() || res.has_focus() {
@@ -1210,6 +1240,7 @@ impl Wizard {
                             Glyph::Folder,
                             Glyph::Search,
                             Glyph::Save,
+                            Glyph::Refresh,
                         ][i],
                         color,
                     );
@@ -1239,7 +1270,10 @@ impl Wizard {
                     );
                     ui.separator();
                     if !busy && button(ui, "Yeniden tara", Glyph::Refresh, false).clicked() {
-                        *self = Self::default();
+                        *self = Self {
+                            logo: self.logo.take(),
+                            ..Default::default()
+                        };
                         let _ = self.advance(ctx);
                     }
                 });
@@ -1279,7 +1313,7 @@ impl Wizard {
                             ui.label("Kurulum-Rehberi.txt dosyasını açın. Önyükleme öncesinde kalan kontrolleri tamamlayın.");
                             if button(ui,"Klasörü aç",Glyph::Folder,false).clicked(){
                                 let cmd=if cfg!(windows){"explorer.exe"}else{"xdg-open"};
-                                if let Err(e)=std::process::Command::new(cmd).arg(&self.output).spawn(){self.error=e.to_string();}
+                                if let Err(e)=crate::command(cmd).arg(&self.output).spawn(){self.error=e.to_string();}
                             }
                             if button(ui,"Recovery ve USB",Glyph::Save,true).clicked(){self.navigate(6);}
                             if button(ui,"Kurulum rehberi",Glyph::Next,false).clicked(){self.navigate(5);}
@@ -1291,6 +1325,7 @@ impl Wizard {
                         if ui.add_enabled_ui(ready,|ui|button(ui,"EFI taslağı oluştur",Glyph::Next,true)).inner.clicked()&&let Err(e)=self.advance(ctx){self.error=e.to_string();}
                     }
                     6=>self.media_ui(ui),
+                    7=>self.maintenance_ui(ui),
                     _=>self.guide(ui)
                 });
             });
@@ -1422,7 +1457,7 @@ mod tests {
         app.version = "13.0".into();
         app.advance(&ctx).unwrap();
         for size in [vec2(850., 560.), vec2(1200., 820.)] {
-            for page in 0..7 {
+            for page in 0..PAGES.len() {
                 app.page = page;
                 let step = 1;
                 app.step = step;

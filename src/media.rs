@@ -8,7 +8,6 @@ use sha2::{Digest, Sha256};
 use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 
 const MIB: u64 = 1024 * 1024;
@@ -87,7 +86,7 @@ fn digest(mut reader: impl Read) -> Result<[u8; 32]> {
     }
     Ok(h.finalize().into())
 }
-fn verify(path: &Path, reader: impl Read) -> Result<()> {
+pub(crate) fn verify(path: &Path, reader: impl Read) -> Result<()> {
     if digest(fs::File::open(path)?)? != digest(reader)? {
         return Err(format!("Yazma doğrulanamadı: {}", path.display()).into());
     }
@@ -169,7 +168,7 @@ pub fn drives() -> Result<Vec<PathBuf>> {
 $ErrorActionPreference='Stop'
 Get-Disk | Where-Object { $_.BusType -eq 'USB' -and !$_.IsSystem -and !$_.IsBoot -and !$_.IsReadOnly } | Get-Partition | Where-Object { $_.DriveLetter -and !$_.IsSystem -and !$_.IsBoot } | Get-Volume | Where-Object FileSystem -eq 'FAT32' | ForEach-Object { "$($_.DriveLetter):\" }
 "#;
-    let o = Command::new("powershell.exe")
+    let o = crate::command("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()?;
     if !o.status.success() {
@@ -214,7 +213,7 @@ fn linux_drives(v: &Value) -> Vec<PathBuf> {
 
 #[cfg(target_os = "linux")]
 pub fn drives() -> Result<Vec<PathBuf>> {
-    let o = Command::new("lsblk")
+    let o = crate::command("lsblk")
         .args(["-J", "-o", "NAME,TYPE,TRAN,FSTYPE,FSVER,MOUNTPOINT,RO"])
         .output()?;
     if !o.status.success() {

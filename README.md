@@ -1,6 +1,27 @@
 # <img src="assets/logo.png" width="52" alt=""> Hackintosh Installer
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.8.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
+Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.9.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
+
+## v0.9 • Kurulum sonrası EFI bakımı
+
+Windows grafik sürümü doğrudan uygulama penceresiyle açılır. Donanım taraması ve yardımcı araçlar ayrı komut penceresi açmaz. Terminalden verilen komutlar mevcut konsola bağlanır. Yalnızca komut satırı için `cargo build --release --locked --no-default-features` kullanılabilir.
+
+1. macOS’u USB üzerinden başlatıp donanımınızı sınayın. Çalışan USB’yi ve ayrıca EFI yedeğinizi saklayın. Güncelleme ve aktarım doğrulaması için internet gerekir.
+2. **EFI bakımı → Bölümleri tara** seçeneğini açın. Windows’ta yönetici yetkisi gerekebilir. Sürücü harfi olmayan FAT32 ESP’ler birim yolu ile gösterilir. Linux’ta USB ve sistem EFI bölümlerini önce bağlayın. Hedefte yazma izni ve yeni kopyaya yetecek alan gerekir.
+3. **USB’den sistem EFI’sine aktar** ile çalışan USB ve doğru diskteki GPT EFI sistem bölümünü seçin. Diskleri dikkatle karşılaştırın. Yalnızca `EFI/OC` ve `EFI/BOOT/BOOTx64.efi` değiştirilir. Microsoft ve Linux dizinleri korunur. Varsayılan açılış dosyası değişebilir. UEFI önyükleme sırası değiştirilmez.
+4. **OpenCore ve kext güncelle** ile önce USB üzerinde deneyin. OpenCore seçimi, çekirdek ve açılış dosyalarını, OpenRuntime’ı ve pakette karşılığı olan mevcut sürücü ve araçları [katalogdaki](catalog.json) sürüme getirir. Daha yeni OpenCore kuruluysa sürüm düşebilir. Kext’lerde yalnızca daha eski olduğu saptanan destekli paketler değiştirilir. Katalog dışındaki paketler ve sürümü okunamayanlar korunur.
+
+Paketler SHA-256 ile doğrulanır. Güncelleme mevcut config.plist, SMBIOS ve ACPI ayarlarını korur. Otomatik şema dönüşümü yapılmaz. Vault imzalı yapılandırmaların güncellemesi reddedilir. ocvalidate veya etkin dosya denetimi başarısız olursa mevcut dosyalar değiştirilmez.
+
+**Geri dönüş** için çalışan USB’den başlatın. Hedef kökündeki işlem sonucunda belirtilen `HI-backup-*` klasörünü bulun. Mevcut OC ve BOOTx64.efi dosyalarını ayrı bir yerde saklayıp yedekte varsa `OC` klasörünü `EFI/OC` ve `BOOT/BOOTx64.efi` dosyasını `EFI/BOOT/BOOTx64.efi` konumuna geri alın. Değişim sırasında hata oluşursa uygulama önceki dosyaları geri taşımayı dener. Güç kesintisine karşı ayrı yedek gerekir.
+
+Komut satırında `efi-list` çıktısındaki bölüm köklerini kullanın. Güncelleme seçenekleri `core`, `kexts` ve `all` olarak sunulur.
+
+```text
+hackintosh-installer efi-list
+hackintosh-installer efi-copy <USB-kökü> <ESP-kökü> --confirm
+hackintosh-installer efi-update <bölüm-kökü> kexts --confirm
+```
 
 ## v0.8 • Otomatik USB hazırlama
 
