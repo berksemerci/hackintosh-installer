@@ -1,46 +1,151 @@
-# <img src="assets/logo.png" width="52" alt=""> Hackintosh Installer
+<p align="center">
+  <img src="assets/logo.png" width="120" height="120" alt="Hackintosh Installer">
+</p>
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.9.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
+<p align="center">
+  <a href="https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml"><img alt="Windows and Linux CI" src="https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="Cargo.toml"><img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-5354bb"></a>
+  <img alt="Windows and Linux x86-64" src="https://img.shields.io/badge/Windows_%C2%B7_Linux-x86__64-167e83">
+  <a href="https://github.com/acidanthera/OpenCorePkg/tree/1.0.8"><img alt="OpenCore 1.0.8" src="https://img.shields.io/badge/OpenCore-1.0.8-374664"></a>
+  <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-405d91"></a>
+</p>
 
-## v0.9 • Kurulum sonrası EFI bakımı
+<h2 align="center">Know your hardware. Build your EFI.</h2>
 
-Windows grafik sürümü doğrudan uygulama penceresiyle açılır. Donanım taraması ve yardımcı araçlar ayrı komut penceresi açmaz. Terminalden verilen komutlar mevcut konsola bağlanır. Yalnızca komut satırı için `cargo build --release --locked --no-default-features` kullanılabilir.
+<p align="center">
+  Hackintosh Installer is a Rust desktop app and command-line tool for Windows and Linux.<br>
+  Check which macOS versions fit your hardware, prepare an OpenCore EFI and Recovery USB,<br>
+  and maintain your boot files after installation.
+</p>
 
-1. macOS’u USB üzerinden başlatıp donanımınızı sınayın. Çalışan USB’yi ve ayrıca EFI yedeğinizi saklayın. Güncelleme ve aktarım doğrulaması için internet gerekir.
-2. **EFI bakımı → Bölümleri tara** seçeneğini açın. Windows’ta yönetici yetkisi gerekebilir. Sürücü harfi olmayan FAT32 ESP’ler birim yolu ile gösterilir. Linux’ta USB ve sistem EFI bölümlerini önce bağlayın. Hedefte yazma izni ve yeni kopyaya yetecek alan gerekir.
-3. **USB’den sistem EFI’sine aktar** ile çalışan USB ve doğru diskteki GPT EFI sistem bölümünü seçin. Diskleri dikkatle karşılaştırın. Yalnızca `EFI/OC` ve `EFI/BOOT/BOOTx64.efi` değiştirilir. Microsoft ve Linux dizinleri korunur. Varsayılan açılış dosyası değişebilir. UEFI önyükleme sırası değiştirilmez.
-4. **OpenCore ve kext güncelle** ile önce USB üzerinde deneyin. OpenCore seçimi, çekirdek ve açılış dosyalarını, OpenRuntime’ı ve pakette karşılığı olan mevcut sürücü ve araçları [katalogdaki](catalog.json) sürüme getirir. Daha yeni OpenCore kuruluysa sürüm düşebilir. Kext’lerde yalnızca daha eski olduğu saptanan destekli paketler değiştirilir. Katalog dışındaki paketler ve sürümü okunamayanlar korunur.
+![Hardware overview with a macOS Sequoia recommendation for a sample Z390 desktop](docs/wizard.png)
 
-Paketler SHA-256 ile doğrulanır. Güncelleme mevcut config.plist, SMBIOS ve ACPI ayarlarını korur. Otomatik şema dönüşümü yapılmaz. Vault imzalı yapılandırmaların güncellemesi reddedilir. ocvalidate veya etkin dosya denetimi başarısız olursa mevcut dosyalar değiştirilmez.
+[Quick start](#quick-start) · [Screenshots](#screenshots) · [USB preparation](#usb-preparation) · [EFI maintenance](#efi-maintenance) · [Command line](#command-line) · [Türkçe](README.tr.md)
 
-**Geri dönüş** için çalışan USB’den başlatın. Hedef kökündeki işlem sonucunda belirtilen `HI-backup-*` klasörünü bulun. Mevcut OC ve BOOTx64.efi dosyalarını ayrı bir yerde saklayıp yedekte varsa `OC` klasörünü `EFI/OC` ve `BOOT/BOOTx64.efi` dosyasını `EFI/BOOT/BOOTx64.efi` konumuna geri alın. Değişim sırasında hata oluşursa uygulama önceki dosyaları geri taşımayı dener. Güç kesintisine karşı ayrı yedek gerekir.
+## Quick start
 
-Komut satırında `efi-list` çıktısındaki bölüm köklerini kullanın. Güncelleme seçenekleri `core`, `kexts` ve `all` olarak sunulur.
+Use a Windows or Linux **x86-64** computer with stable Rust, Cargo and `curl` on your PATH. Windows uses PowerShell and CIM. Linux uses procfs, sysfs and `lsblk`. Recovery downloads also require Python 3.8 or later.
 
-```text
-hackintosh-installer efi-list
-hackintosh-installer efi-copy <USB-kökü> <ESP-kökü> --confirm
-hackintosh-installer efi-update <bölüm-kökü> kexts --confirm
+```sh
+git clone https://github.com/berksemerci/hackintosh-installer.git
+cd hackintosh-installer
+cargo build --release --locked
+cargo run --release --locked -- gui
 ```
 
-## v0.8 • Otomatik USB hazırlama
+After building, launch `target\release\hackintosh-installer.exe` on Windows or `./target/release/hackintosh-installer` on Linux. The Windows GUI starts without a console window. The current interface and generated installation guide are in Turkish.
 
-**Bu seçenek seçilen fiziksel diskteki bütün bölümleri siler.** Geri alma yoktur. Önce yedek alın. Taslağı ve programı başka bir diskte tutun. İşlem güvenli veri imhası sağlamaz.
+1. **Review the scan** under *Donanım*. Check the detected CPU, motherboard, GPU, network adapters and storage against the machine you plan to use.
+2. **Choose a target** under *macOS seçimi*. The app compares nine reference versions from High Sierra through Tahoe. Open *Uyumluluk* to see why a version was recommended or ruled out.
+3. **Prepare a draft** under *EFI hazırlığı*. Review the SMBIOS profile, ACPI tables and package versions, then choose a new output folder.
+4. **Check the result** in `draft/`. Review `report.json`, `ocvalidate.log` and `EFI/OC/config.plist`. Use the seven-step *Kurulum rehberi* checklist before preparing a USB drive.
 
-1. Recovery indirmesini tamamlayın. **Recovery / USB → Otomatik bölümleme ve biçimlendirme** altında fiziksel USB disklerini tarayın. 512 bayt mantıksal sektörlü, seri numarası okunabilen, 1 GiB–2 TiB diskler desteklenir.
-2. Modeli, seri numarasını ve kapasiteyi kontrol edin. İlgili diskin silme kodunu yazın, kutuyu işaretleyin ve işlemi başlatın. Güç ve USB bağlantısını kesmeyin.
-3. Windows’ta yönetici yetkisi gerekir. Etkin MBR bölümü en fazla 30 GiB olarak oluşturulur ve FAT32 biçimlendirilir. Linux’ta çıkarılabilir USB’nin tüm bölümlerini önce ayırın. lsblk, geçici görüntü alanı ve aygıta okuma/yazma izni gerekir. Asistan MBR ve FAT32 içeren doğrulanmış görüntüyü aygıta yazar. Bölüm kurulum dosyalarının boyutuna göre ayrılır. Her iki platformda da kalan alan ayrılmamış olur.
-4. Doğrulama tamamlanınca belleği güvenle çıkarıp yeniden takın. UEFI üzerinden USB’yi seçin. EFI taslağının donanımınıza uygunluğunu ayrıca kontrol edin.
+> [!IMPORTANT]
+> A successful `ocvalidate` check confirms that the configuration passes OpenCore’s rules. It cannot verify a physical boot. Check firmware settings, ACPI paths, USB mapping, graphics acceleration and any required CPU patches. Keep a working boot USB and a separate backup of your EFI.
 
-Komut satırında önce `hackintosh-installer disks` ile hedefi belirleyin. Aşağıdaki yer tutucuyu yalnızca silmek istediğiniz USB’nin koduyla değiştirin.
+## Screenshots
 
-```text
-hackintosh-installer format-usb draft --erase SIL-XXXXXXXX
+These v0.9 screens use a sample Intel Core i7-9700K, Z390 and Radeon RX 6600 configuration. Select any image for the full-size view.
+
+| Hardware inventory | macOS version comparison |
+| :---: | :---: |
+| [![Hardware inventory with PCI devices and storage firmware](docs/hardware.png)](docs/hardware.png) | [![Recommended, conditional and blocked macOS versions](docs/versions.png)](docs/versions.png) |
+| **Compatibility findings** | **EFI preparation plan** |
+| [![Storage warnings and network driver recommendations](docs/compatibility.png)](docs/compatibility.png) | [![Selected SMBIOS, packages and ACPI tables](docs/efi-plan.png)](docs/efi-plan.png) |
+| **Installation checklist** | **Post-install EFI transfer** |
+| [![Seven-step installation guide](docs/guide.png)](docs/guide.png) | [![Example USB source and EFI system partition before confirmation](docs/maintenance.png)](docs/maintenance.png) |
+
+## USB preparation
+
+In *Recovery / USB*, select the draft folder containing `report.json`. Allow at least 2 GiB of free space for the download. The bundled workflow uses OpenCore’s `macrecovery` utility to request recovery files from Apple. Apple determines the available build. The resulting USB requires internet access during installation.
+
+| Method | What happens |
+| --- | --- |
+| Copy to a mounted FAT32 USB | Adds `EFI` and `com.apple.recovery.boot`. Stops if either directory already exists. |
+| Create a disk image | Creates a new MBR/FAT32 `.img` file without writing to a physical drive. |
+| Partition and format a USB | Replaces the partition layout on the selected drive after a device-specific confirmation. |
+
+> [!WARNING]
+> **Formatting erases all partitions on the selected USB drive.** Back up its contents first. Keep the app and the draft on a different drive. Verify the model, serial number and capacity before entering the erase code.
+
+Automatic formatting supports USB devices with a readable serial number, 512-byte logical sectors and a capacity of 1 GiB to 2 TiB. Windows requires administrator privileges and creates an active FAT32 partition of up to 30 GiB. On Linux, unmount all partitions on the removable device and grant write access to the device. Linux writes a verified image sized to the installation files. Remaining space stays unallocated.
+
+Wait for SHA-256 verification to finish. Safely eject and reconnect the drive, then select it in the UEFI boot menu. If Recovery is hidden in the OpenCore picker, press Space.
+
+## EFI maintenance
+
+After a successful USB boot, open *EFI bakımı* and select *Bölümleri tara*. Windows can list FAT32 EFI system partitions without drive letters. On Linux, mount the USB and system EFI partitions first. The destination must be writable and have room for a staged copy.
+
+- **Transfer a tested EFI.** Choose the USB source and the correct GPT EFI system partition. The app replaces `EFI/OC` and `EFI/BOOT/BOOTx64.efi`. It leaves Microsoft and Linux bootloader directories and UEFI boot order alone. The fallback boot file can change.
+- **Update OpenCore.** Test on a USB first. The app installs the [catalog version](catalog.json) of OpenCore, its bootstrap file, OpenRuntime and matching installed drivers and tools. Selecting this option can downgrade a newer OpenCore build.
+- **Update kexts.** The app compares installed versions with the catalog. It skips newer, unknown and unrecognized versions. Updates preserve `config.plist`, SMBIOS values and ACPI tables. Vault-protected updates and automatic configuration schema migration are unsupported.
+
+The app validates the staged configuration and enabled file paths, then reads back the target copy before switching files. Previous files move to a unique `HI-backup-*` directory at the volume root. If the switch fails, the app attempts to restore them.
+
+<details>
+<summary>Restore a previous EFI</summary>
+
+Boot from your known-good USB and locate the backup directory shown in the operation result. Save the current files elsewhere. Restore the backed-up `OC` directory to `EFI/OC` and the backed-up `BOOT/BOOTx64.efi` to `EFI/BOOT/BOOTx64.efi` if present. Leave unrelated bootloaders in place. Keep an independent backup in case of power loss or drive failure.
+
+</details>
+
+## Command line
+
+For a CLI-only build, run `cargo build --release --locked --no-default-features`. The examples below assume the resulting executable is on your PATH.
+
+```sh
+hackintosh-installer scan
+hackintosh-installer prepare EFI-draft --macos 15.0
+hackintosh-installer analyze EFI-draft/draft/report.json --macos 14.0
+hackintosh-installer validate EFI-draft/draft/EFI/OC/config.plist
+hackintosh-installer recovery EFI-draft/draft
+hackintosh-installer image EFI-draft/draft recovery.img
 ```
 
-### Uygulama simgesi
+`prepare` requires a new destination. If preparation fails, inspect `incomplete/` before retrying. To validate offline, pass a matching OpenCore ZIP as the second argument to `validate`.
 
-Windows derlemesi çok boyutlu simgeyi EXE içine gömer. Pencere ve yan menü aynı [logoyu](assets/logo.svg) kullanır. [Favicon](assets/favicon.ico) ayrıca sunulur. Linux masaüstü menüsü için derlemeden sonra aşağıdaki dosyaları kurun. Kullanıcının PATH değişkeninde ~/.local/bin olmalıdır.
+| Command | Purpose |
+| --- | --- |
+| `drives` | List mounted FAT32 USB roots. |
+| `usb <draft> <USB-root>` | Copy to an existing FAT32 partition. |
+| `disks` | List eligible physical USB drives and erase codes. |
+| `format-usb <draft> --erase <code>` | Erase the selected drive and prepare installation media. |
+| `efi-list` | List USB and system EFI volumes and inspect installed kexts. |
+| `efi-copy <USB-root> <ESP-root> --confirm` | Transfer a tested USB EFI to a system partition. |
+| `efi-update <root> <mode> --confirm` | Apply `core`, `kexts` or `all` from the pinned catalog. |
+
+## Compatibility and privacy
+
+Hardware detection runs locally. The app uses [PCI network rules](network.json), [ACPI selections](acpi.json) and a [package catalog](catalog.json) with SHA-256 hashes. The scanner may withhold a recommendation when graphics acceleration, storage or SMBIOS support is uncertain. A missing recommendation warrants manual review.
+
+<details>
+<summary>What the generated EFI includes</summary>
+
+The draft starts from the pinned OpenCore `Sample.plist`. It includes OpenRuntime, OpenHfsPlus, Lilu and VirtualSMC, plus matching drivers and kexts. The app checks the selected SSDT files and populates `ACPI/Add`. Review [platform-specific ACPI requirements](https://dortania.github.io/Getting-Started-With-ACPI/ssdt-platform.html) against your own firmware. The assistant does not analyze your DSDT.
+
+For a supported [SMBIOS profile](https://dortania.github.io/OpenCore-Install-Guide/extras/smbios-support.html), preparation generates local identifiers. Unsupported profiles require manual configuration. Ryzen and Threadripper systems still require appropriate [AMD kernel patches](https://github.com/AMD-OSX/AMD_Vanilla). Verify [hardware limits](https://dortania.github.io/OpenCore-Install-Guide/macos-limits.html) and [kext requirements](https://dortania.github.io/OpenCore-Install-Guide/ktext.html) before booting.
+
+</details>
+
+**Keep generated identities private.** Never publish a populated `config.plist`, an EFI backup or an unreviewed hardware report. Downloads contact GitHub for selected packages and Apple for Recovery. The app does not upload your hardware report or configuration for validation.
+
+## Development
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --no-default-features
+cargo test --locked
+```
+
+[CI](.github/workflows/ci.yml) runs on Windows and Ubuntu. To run the archive tests locally, place each catalog ZIP in `target/` under its package name, such as `target/OpenCore.zip`. Add the AML files from `acpi.json` under their original filenames and run `cargo test --locked -- --include-ignored`.
+
+When contributing a hardware rule, cite the source and include a test for both a matching device and a nonmatching device. Use synthetic data in reports and screenshots.
+
+<details>
+<summary>Linux desktop launcher</summary>
+
+After building, install the executable, icon and desktop entry. Make sure `~/.local/bin` is on your desktop session’s PATH.
 
 ```sh
 install -Dm755 target/release/hackintosh-installer ~/.local/bin/hackintosh-installer
@@ -48,178 +153,10 @@ install -Dm644 assets/logo.png ~/.local/share/icons/hicolor/256x256/apps/hackint
 install -Dm644 assets/hackintosh-installer.desktop ~/.local/share/applications/hackintosh-installer.desktop
 ```
 
-## Recovery ve biçimlendirmeden USB hazırlama
+</details>
 
-1. EFI hazırlığında macOS hedefini belirleyin ve taslağı oluşturun. Donanım engellerini giderin. Python 3.8+ kurulu ve PATH üzerinde olmalı.
-2. **Recovery / USB** sayfasında `report.json` içeren taslağı seçip indirmeyi başlatın. En az 2 GiB boş alan gerekir. OpenCore macrecovery aracı Apple’dan kurtarma ortamını indirir. Sunulan sürüm Apple’a bağlıdır. Tam kurulum için internet gerekir.
-3. Yedeklediğiniz bir USB’de bağlı bir FAT32 bölümü hazırlayın ([Windows](https://dortania.github.io/OpenCore-Install-Guide/installer-guide/winblows-install.html) veya [Linux](https://dortania.github.io/OpenCore-Install-Guide/installer-guide/linux-install.html)). Listeyi yenileyin, hedefi kontrol edip onaylayın. Mevcut `EFI` veya `com.apple.recovery.boot` klasörlerinin üzerine yazılmaz. Alternatif olarak MBR/FAT32 içeren bir `.img` oluşturabilirsiniz. Görüntüyü ayrı bir araçla diske yazmak hedefteki verileri siler.
-4. Yazma öncesinde ocvalidate ve Recovery doğrulaması, sonrasında dosya bazında SHA-256 kontrolü yapılır. USB’yi güvenle çıkarın ve UEFI açılış menüsünden seçin. OpenCore’da Recovery görünmezse boşluk tuşuna basın.
+## License and credits
 
-Son komutta kendi USB kökünüzü kullanın (Windows örneği `E:\`).
+Hackintosh Installer is licensed under [GPL-3.0-only](LICENSE). The bundled [Inter](https://github.com/rsms/inter/releases/tag/v4.1) fonts use the [SIL Open Font License](assets/fonts/LICENSE.txt). [OpenCore](https://github.com/acidanthera/OpenCorePkg) and other downloaded components retain their own licenses.
 
-```text
-hackintosh-installer recovery draft
-hackintosh-installer image draft recovery.img
-hackintosh-installer drives
-hackintosh-installer usb draft /media/user/USB
-```
-
-**Bu taslağı doğrudan önyükleme için kullanmayın.** Sistem EFI bölümü bağlanmaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
-
-![Örnek Z390 ve RX 6600 XT profiliyle grafik arayüz](docs/wizard.png)
-
-## Grafik arayüz
-
-Derlenmiş uygulamayı çift tıklayarak veya `hackintosh-installer gui` ile açın. Argümansız çalıştırma da sihirbazı başlatır. Grafik arayüz Rust, egui ve eframe kullanır. Linux için X11 veya Wayland masaüstü ve OpenGL gerekir. Dahili dosya seçicide hızlı erişim konumlarını, klasör aramasını veya tam yol alanını kullanın. Üst dizin düğmesi bir seviye yukarı çıkar. Esc seçimden vazgeçer. Rapor kaydederken .json uzantısı otomatik eklenir, var olan dosyaların üzerine yazılmaz.
-
-1. **Donanım** ekranı işlemci çekirdeklerini, iş parçacıklarını, RAM kapasitesini, anakartı, BIOS sürümünü, grafik ve ağ kartlarını, disk boyutlarını ve firmware bilgisini sistemin sunduğu ölçüde gösterir. PCI aygıtlarını model, sınıf veya kimliğe göre arayabilirsiniz.
-2. **Uyumluluk** ekranı [engelleri ve çözüm önerilerini](docs/compatibility.png) listeler. Sürüm satırının üzerine gelerek gerekçesini görün. Hedefi seçebilir veya tam sürüm girebilirsiniz. Seçim değiştiğinde paketler, SSDT ve SMBIOS yeniden değerlendirilir.
-3. [EFI planı](docs/efi-plan.png) ekranında paket sürümlerini ve etkin tabloları kontrol edin. Ana klasörü seçip taslak uyarısını onaylayın. Hazırlama sırasında GitHub üzerinden indirme yapılır. Var olan EFI-draft dizini korunur ve gerekirse yeni dizine numara eklenir.
-4. **EFI hazırlığı** tamamlanınca doğrulanan taslağın klasörünü açın. Raporu kaydet seçeneği donanım bilgisi içeren JSON dosyasını yeni bir dosyaya yazar.
-
-## Kurulum yardımı
-
-Sol menüdeki [Kurulum rehberi](docs/guide.png) yedi adım içerir. Genel bakıştaki engelleri kontrol ettikten sonra sistem yedeği, EFI denetimi, kurtarma USB’si, klasör yapısı, ilk açılış ve kurulum sonrası testleri sırayla inceleyin. Windows ve Linux için ayrı USB kılavuzu bağlantıları bulunur. Asistan macOS kurulumunu başlatmaz.
-
-Her başarılı taslakta `draft/Kurulum-Rehberi.txt` otomatik oluşur. Güncel işaretleri ve aygıta özel uyarıları saklamak için **Rehberi kaydet** ile boş bir klasör seçin. Aynı adda bir dosya varsa üzerine yazılmaz. Yeniden tarama ve hedef değişikliği işaretleri sıfırlar.
-
-### Sürüm önerisi nasıl çalışır?
-
-`advice.versions` tablosu High Sierra 10.13.6 ile Tahoe 26.0 arasında dokuz referans sürümünü değerlendirir. İşlemci sınırları, uygun grafik adayı, hedefle eşleşen SMBIOS profili ve bilinen depolama riskleri dikkate alınır. En yeni aday veya koşullu hedef seçilir. Koşullu öneriler işlemci yamaları gibi ek işlemler gerektirir. Tahoe, kext ve platform doğrulaması için elle incelemeye bırakılır. Sürümler karşılaştırma noktalarıdır. En son güvenlik güncellemesini belirtmez.
-
-Grafik hızlandırması için bir aday yoksa, SMBIOS seçilemiyorsa, RAID riski varsa veya taranan disklerin tümü riskli görünüyorsa otomatik seçim yapılmaz. Örneğin RTX ve UHD 770 bulunan sistemde sürümü değiştirmek grafik desteği sağlamaz. İnceleme için yine de elle hedef seçilebilir. `advice.recommended` genel öneriyi, `advice.status` mevcut hedefin durumunu ve `advice.findings` gerekçelerle çözüm adımlarını içerir. Tarama tüm modelleri kapsamaz. Sonuçlar gerçek önyükleme testi yerine geçmez.
-
-## Kullanım
-
-Güncel kararlı Rust ve Cargo gerekir. Windows'ta Windows PowerShell ve CIM, Linux'ta procfs ve sysfs kullanılır. İndirme için PATH üzerinde curl gerekir. Normal kullanıcı hesabıyla çalıştırın.
-
-~~~sh
-cargo build --release --locked
-cargo run --release --locked -- gui
-cargo run --release --locked -- scan
-cargo run --release --locked -- prepare EFI-draft --macos 12.1
-cargo run --release --locked -- analyze EFI-draft/draft/report.json --macos 13.0
-cargo run --release --locked -- validate EFI-draft/draft/EFI/OC/config.plist
-~~~
-
-Grafik bağımlılıkları olmadan yalnızca CLI derlemek için `cargo build --release --locked --no-default-features` kullanın.
-
-Derlenmiş uygulamayı Windows'ta `target\release\hackintosh-installer.exe`, Linux'ta `./target/release/hackintosh-installer` yolundan aynı alt komutlarla çalıştırabilirsiniz.
-
-- **scan** yerel CPU, kasa türü, anakart, disk modelleri, PCI kimlikleri ve sınıflarını, aday paketleri ve uyarıları JSON olarak gösterir. Donanım raporunu internete göndermez.
-- **prepare** taramayı tekrarlar. Hedef klasör yeni olmalıdır. Seçili paketleri GitHub üzerinden indirir, gömülü [katalogdaki](catalog.json) SHA-256 değerlerini denetler ve gerekli dosyaları çıkarır. İndirme istekleri seçilen paketleri GitHub'a gösterir. Hata halinde incomplete dizini kalabilir. Tekrar denemek için yeni bir klasör seçin.
-
-- **validate** mevcut bir config.plist dosyasının geçici kopyasını denetler. Varsayılan olarak katalogdaki OpenCore sürümünü indirir. Çevrimdışı kullanım için ikinci argüman olarak katalogla eşleşen ZIP arşivini verin. Örneğin `hackintosh-installer validate config.plist OpenCore-1.0.8-RELEASE.zip`. Yapılandırma internete gönderilmez.
-
-## ACPI, SSDT ve SMBIOS
-
-`scan` ve `analyze` çıktısında `platform` alanını inceleyin. `chassis` Windows CIM veya Linux DMI kasa koduna dayanır. `acpi` tablosu her dosyanın seçilme nedenini ve etkinlik durumunu gösterir. `smbios` alanında model ve hedef sürüm sınırları bulunur. Kasa bilgisi olmayan eski raporlar için tekrar tarama gerekir.
-
-### SSDT seçimi
-
-| Donanım | Taslağa eklenen tablo |
-| --- | --- |
-| Intel Core 6–14 masaüstü veya Ryzen masaüstü | SSDT-EC-USBX-DESKTOP |
-| Intel Core 6–10 dizüstü | SSDT-EC-USBX-LAPTOP |
-| Intel Core 4–10 masaüstü veya dizüstü | SSDT-PLUG-DRTNIA |
-| Intel Core 8–9 masaüstü ve B360, H310, H370 veya Z390 | SSDT-PMC |
-| Ryzen masaüstü ve B550 veya A520 | SSDT-CPUR |
-| Intel Core 12–14 masaüstü | SSDT-PLUG-ALT, başlangıçta devre dışı |
-
-`prepare` seçilen tabloları EFI/OC/ACPI altına kopyalar ve config.plist içindeki ACPI/Add listesini oluşturur. PLUG-ALT, OpenCore arşivinden gelir. Diğerleri [sabitlenmiş Dortania dosyalarıdır](acpi.json). İndirilen içeriğin SHA-256 değeri, SSDT imzası, uzunluğu ve ACPI sağlama toplamı kontrol edilir.
-
-Bunlar [platforma göre seçilen hazır tablolar](https://dortania.github.io/Getting-Started-With-ACPI/ssdt-platform.html). Asistan DSDT çözümlemez. ACPI nesne yollarını ve mevcut tablolarla çakışmaları denetleyin. Özellikle PLUG-ALT için işlemci nesne türü ve CP00 adı kontrol edilmelidir. Dizüstü ekran parlaklığı ve dokunmatik yüzey gibi aygıtlar için ek tablolar gerekebilir.
-
-### SMBIOS seçimi ve gizlilik
-
-[Model seçimi](https://dortania.github.io/OpenCore-Install-Guide/extras/smbios-support.html) kasa türünü, CPU neslini ve bazı profillerde AMD ekran kartı eşleşmesini kullanır. Örneğin 8–9. nesil Intel masaüstünde iMac19,1, 10. nesilde iMac20,1 veya iMac20,2 seçilir. Desteklenen Radeon adayına sahip Ryzen ve 11–14. nesil Intel masaüstlerinde hedefe göre MacPro7,1 veya iMacPro1,1 kullanılır. Seçili Intel dizüstülerde MacBookPro profilleri bulunur.
-
-`--macos` belirtildiğinde modelin sürüm aralığı denetlenir. [Sequoia](https://support.apple.com/en-us/120282) ve [Tahoe](https://support.apple.com/en-us/122867) listeleri farklıdır. Sürüm belirtilmezse bu filtre uygulanmaz. Eşleşme yoksa `manual`, sürüm uygun değilse `target_mismatch` gösterilir. Her iki durumda PlatformInfo otomasyonu kapalı ve kimlik alanları boş kalır.
-
-**Üretilen config.plist dosyasını herkese açık paylaşmayın.** Eşleşme olduğunda yalnızca `prepare` adımı doğrulanmış OpenCore arşivindeki macserial ile seri numarası ve MLB üretir. UUID ve altı baytlık yerel ROM işletim sisteminin rastgele sayı kaynağından oluşturulur. Bu değerler report.json içine yazılmaz. Her yeni taslak yeni kimlik üretir. Mevcut kurulumun kimliğini güncellemelerde koruyun. Kimliklerin benzersizliği veya Apple servislerine uygunluğu doğrulanmaz.
-
-## config.plist ve ocvalidate
-
-`prepare`, SHA-256 ile kontrol edilmiş OpenCore 1.0.8 arşivinin Sample.plist dosyasını temel alır. Örnek ACPI, PCI, kext, yama ve araç girdilerini temizler. Kext paketlerinin Info.plist dosyalarını ve çalıştırılabilir dosya yollarını kontrol eder. Kernel/Add listesinde Lilu ilk sıradadır. UEFI/Drivers bölümüne OpenRuntime ve OpenHfsPlus eklenir.
-
-- AMD Ryzen ve Threadripper için DummyPowerManagement etkinleştirilir. AMD çekirdek yamaları otomatik eklenmez.
-- Aday AMD Navi kartında WhateverGreen seçilmişse `agdpmod=pikera` eklenir. Diğer profillerde temel argümanlar `-v keepsyms=1` olarak kalır.
-- İmzasız taslak için Vault değeri Optional olur. Platforma özel BIOS ayarları, USB haritası ve işlemci yamaları ayrıca hazırlanmalıdır.
-
-Aynı arşivden işletim sistemine uygun [ocvalidate](https://github.com/acidanthera/OpenCorePkg/tree/1.0.8/Utilities/ocvalidate) geçici klasörde çalıştırılır. Linux üzerinde bu klasörde program çalıştırma izni gerekir. Başarılı işlemde EFI-draft/draft altında şu dosyalar bulunur.
-
-- `EFI/OC/config.plist` üretilen yapılandırmadır.
-- `Sample.plist` orijinal örnektir.
-- `ocvalidate.log` doğrulayıcının çıktısıdır.
-- `report.json` donanım, seçilen paketler ve validation sonucunu içerir. Paylaşmadan önce inceleyin.
-
-Doğrulayıcı hata döndürürse komut başarısız olur. Dosyalar ve varsa günlük `incomplete` klasöründe kalır. Başarılı doğrulama yapılandırmanın OpenCore kurallarına uyduğunu gösterir. Donanımda açılış garantisi vermez ve `boot_ready` değeri false kalır.
-
-## macOS sürüm denetimi
-
-scan, prepare ve analyze komutlarının sonunda isteğe bağlı `--macos 12.1` veya `--macos 10.15.1` kullanılabilir. `analyze` kaydedilen raporun donanımını çevrimdışı değerlendirir. Sürüm belirtilmezse rapordaki hedefi korur. Hedef yoksa sürüm filtresi uygulanmaz.
-
-[AMD kartlar için Dortania rehberine](https://dortania.github.io/GPU-Buyers-Guide/modern-gpus/amd-gpu.html) göre ilk destek sürümleri aşağıdadır.
-
-| AMD PCI aygıtı (1002) | En düşük macOS |
-| --- | --- |
-| 731f, 7340, 7341, 7312 | 10.15.1 |
-| 73bf, 73a3 | 11.4 |
-| 73ff, 73e3 | 12.1 |
-
-`graphics` alanında her kart ayrı değerlendirilir. `below_minimum` görülen kart WhateverGreen seçimini tetiklemez. Başka bir kart bu paketi gerektirebilir. `candidate` yalnızca ön eşleşmedir. `review` ve `unknown` elle kontrol gerektirir. `unsupported` bilinen hızlandırma engelini belirtir.
-
-## Donanım uyumluluğu
-
-`scan`, `analyze` ve `prepare` raporlarında `compatibility` nesnesi bulunur. Eski raporlarda eksik disk listesi `null` kalır. Yeni donanım bilgisini almak için tekrar tarayın. Raporlar disk seri numarasını veya MAC adresini ayrıca toplamaz.
-
-| Alan | Kapsam ve sınırlar |
-| --- | --- |
-| cpu | Intel Core i3/i5/i7/i9 model adından nesil tahmini. Sandy/Ivy Bridge üst sınırı ve belirli Comet Lake S/H alt sınırı kontrol edilir. Ryzen ve Threadripper için AMD yamaları hatırlatılır. |
-| motherboard | Anakart adından yonga seti tahmini. B550 ve A520 için SSDT-CPUR, bazı Intel 300 serisi kartlarda SSDT-PMC kontrolü önerilir. Seçilen SSDT dosyaları yalnızca taslak EFI dizinine yazılır. |
-| ethernet | Realtek ve Intel PCI eşleşmeleri. I225-V ile I226-V için elle inceleme gerekir. |
-| wifi | Intel ve Broadcom kartlar. PCI sınıfı 0280 başka ağ denetleyicileri de içerebilir. Eşleşmeyen kartlara sürücü atanmaz. |
-| storage | RAID, SATA ve NVM denetleyicileri ile disk modelleri ayrı listelenir. PM981, PM991, Micron 2200S, PC711, Intel 600p ve Optane için risk uyarısı, 970 EVO Plus için firmware kontrolü vardır. |
-
-`candidate` olası eşleşme, `review` elle doğrulama, `unknown` yetersiz bilgi, `risk` bilinen sorun ihtimali, `patch_required` yama gereksinimi anlamına gelir. `below_minimum` ve `above_maximum` hedef sürümün ilgili kuralın dışında kaldığını gösterir. Uyarılar taslak oluşturmayı engellemez. Diskler kurulum hedefi olarak seçilmez. Linux sysfs ve Windows CIM bazı OEM disklerde yalnızca parça numarası verebilir.
-
-Ağ kuralları [network.json](network.json) içindedir. Yeni kayıtlar için PCI sınıfını ve üretici ile aygıt kimliğini doğrulayın. [Katalog](catalog.json) IntelMausi 1.0.8 ve itlwm 2.3.0 için upstream arşivlerinden yerelde hesaplanan SHA-256 değerlerini içerir. Bu iki özet ilk indirmenin bağımsız imza doğrulamasını sağlamaz.
-
-### Kural kaynakları
-
-- [Dortania donanım sınırları](https://dortania.github.io/OpenCore-Install-Guide/macos-limits.html), [AMD Vanilla](https://github.com/AMD-OSX/AMD_Vanilla) ve [ACPI tabloları](https://dortania.github.io/OpenCore-Install-Guide/installer-guide/gathering-files.html)
-- [Depolama riskleri](https://dortania.github.io/Anti-Hackintosh-Buyers-Guide/Storage.html) ve [anakartlar](https://dortania.github.io/Anti-Hackintosh-Buyers-Guide/Motherboard.html)
-- [PCI ID deposu](https://pci-ids.ucw.cz/), [IntelMausi](https://github.com/acidanthera/IntelMausi/releases/tag/1.0.8), [itlwm desteği](https://openintelwireless.github.io/itlwm/Compat.html) ve [kurulum notları](https://openintelwireless.github.io/itlwm/Installation.html)
-
-## Seçim kuralları
-
-| Koşul | Adaylar |
-| --- | --- |
-| Temel x64 taslağı | OpenCore, OpenRuntime, OpenHfsPlus, Lilu, VirtualSMC |
-| Ethernet 10ec:8125 | LucyRTL8125Ethernet |
-| Ethernet 10ec:8168 | RealtekRTL8111 |
-| Eşleşen 82579, I217, I218, I219 | IntelMausi |
-| Eşleşen Intel 8260, 8265/8275, 9x6x, AX200, AX210 | itlwm. HeliPort ayrıca kurulmalı. AirportItlwm ile birlikte kullanmayın. |
-| Yukarıdaki GPU adayları, 1002:67df veya 8086:3e92 | WhateverGreen |
-
-PCI kimliği tek başına uyumluluğu garanti etmez. AppleALC katalogda yer alır ancak ses codec bilgisi eksik olduğundan otomatik seçilmez. Bluetooth, disk firmware sürümü, dizüstü ekran bağlantısı ve diğer kartlar için elle inceleme gerekir.
-
-[Donanım sınırlarını](https://dortania.github.io/OpenCore-Install-Guide/macos-limits.html) ve [kext seçimini](https://dortania.github.io/OpenCore-Install-Guide/ktext.html) kontrol edin. ACPI ve SMBIOS eşleşmelerini denetleyin. USB haritası ve işlemci yamalarını tamamlayın. Yapılandırmayı aynı [OpenCore](https://github.com/acidanthera/OpenCorePkg) sürümünün ocvalidate aracıyla denetleyin.
-
-## Katkı
-
-~~~sh
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-~~~
-
-Yeni PCI kurallarına kaynak bağlantısı ve eşleşmeyen bir cihazı da kapsayan test ekleyin. Gerçek seri numarası, ağ adresi veya kişisel rapor göndermeyin. Arşiv testi isteğe bağlıdır. Katalogdaki her dosyayı target altında paket adıyla (örneğin target/OpenCore.zip) saklayın. acpi.json dosyasındaki AML dosyalarını da kendi adlarıyla target dizinine indirdikten sonra `cargo test --locked -- --include-ignored` çalıştırın.
-
-## Yazı tipleri
-
-Arayüz [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) Regular, Medium ve SemiBold dosyalarını uygulamaya gömer. Sistem genelinde font kurulumu gerekmez. Inter, [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) kapsamındadır. Yeniden dağıtımda lisans metnini pakete ekleyin.
-
-## Lisans
-
-Asistan [GNU GPL v3.0 only](LICENSE) ile lisanslanmıştır. Harici paketler kendi lisanslarına tabidir ve kaynak depoya dahil edilmez.
+This independent project is unaffiliated with Apple, Acidanthera or Dortania.
