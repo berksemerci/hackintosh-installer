@@ -1,0 +1,22 @@
+Hackintosh Installer | Windows and Linux x86-64
+
+Extract the entire archive before starting. The interface is in Turkish.
+Windows: double-click hackintosh-installer.exe.
+Linux: open a terminal here and run ./hackintosh-installer gui.
+
+Start as a regular user. Check the hardware scan under Donanım, then review
+macOS seçimi and Uyumluluk before generating a draft under EFI hazırlığı.
+Downloads need curl. Apple Recovery also needs Python 3.8 or later.
+
+Keep a working boot USB and a separate backup of your EFI. Review the draft
+before booting. Automatic USB formatting erases every partition on the device.
+Do not publish generated config.plist files or personal hardware reports.
+
+English guide and source: https://github.com/berksemerci/hackintosh-installer
+Türkçe rehber: https://github.com/berksemerci/hackintosh-installer/blob/main/README.tr.md
+
+Linux desktop integration is optional. Install the executable on PATH and
+follow the Linux desktop launcher section of the English guide. Use the
+included logo.png and hackintosh-installer.desktop files.
+
+License: GNU GPL v3 only. See LICENSE and Inter-LICENSE.txt.

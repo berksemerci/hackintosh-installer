@@ -24,6 +24,19 @@
 
 ## Quick start
 
+### Download a tested build
+
+Open [Windows and Linux builds](https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml?query=branch%3Amain) while signed in to GitHub. Select a successful run that lists **Artifacts**, then download the artifact for your platform. Extract the outer ZIP to find the application archive and its SHA-256 checksum. These are temporary CI builds from `main`.
+
+| Platform | Verify the inner archive in the extracted directory | Start after unpacking |
+| --- | --- | --- |
+| Windows x86-64 | In PowerShell, compare `Get-FileHash *.zip` with `Get-Content *.sha256`. | Double-click `hackintosh-installer.exe`. |
+| Linux x86-64 | Run `sha256sum -c *.sha256`. | Extract the TAR.GZ, then run `./hackintosh-installer gui` inside the application folder. |
+
+The portable builds require `curl` for downloads and Python 3.8 or later for Apple Recovery. They include the application and license files. The app downloads OpenCore and selected packages when you prepare a draft.
+
+### Build from source
+
 Use a Windows or Linux **x86-64** computer with stable Rust, Cargo and `curl` on your PATH. Windows uses PowerShell and CIM. Linux uses procfs, sysfs and `lsblk`. Recovery downloads also require Python 3.8 or later.
 
 ```sh
@@ -139,6 +152,8 @@ cargo test --locked
 ```
 
 [CI](.github/workflows/ci.yml) runs on Windows and Ubuntu. To run the archive tests locally, place each catalog ZIP in `target/` under its package name, such as `target/OpenCore.zip`. Add the AML files from `acpi.json` under their original filenames and run `cargo test --locked -- --include-ignored`.
+
+To create a local package, run `pwsh -NoProfile -File scripts/package.ps1` with PowerShell 7.2 or later. The script builds for the current platform, extracts the archive, checks its contents and runs a local hardware scan using the extracted binary. The archive and its checksum are written to `target/dist/`. The scan report stays out of the archive.
 
 When contributing a hardware rule, cite the source and include a test for both a matching device and a nonmatching device. Use synthetic data in reports and screenshots.
 

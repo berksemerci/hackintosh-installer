@@ -36,3 +36,15 @@ jobs:
             }
           }
           cargo +stable test --locked -- --ignored
+      - name: Build and verify the portable package
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: ./scripts/package.ps1
+      - name: Upload verified archive and SHA-256 checksum
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: hackintosh-installer-${{ runner.os }}-x86_64
+          path: target/dist/*
+          if-no-files-found: error
+          compression-level: 0
