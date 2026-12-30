@@ -24,8 +24,9 @@ fn older(dir: &Path, target: &str) -> bool {
 
 pub fn inventory(root: &Path) -> Result<Vec<String>> {
     let catalog: Value = serde_json::from_str(include_str!("../../catalog.json"))?;
-    let mut rows = vec![format!(
+    let mut rows = vec![crate::local_format!(
         "OpenCore • katalog {}",
+        "OpenCore • catalog {}",
         catalog["OpenCore"]["version"].as_str().unwrap_or_default()
     )];
     let kexts = root.join("EFI/OC/Kexts");
@@ -38,12 +39,15 @@ pub fn inventory(root: &Path) -> Result<Vec<String>> {
             let name = path
                 .file_stem()
                 .and_then(|s| s.to_str())
-                .ok_or("Kext adı")?;
+                .ok_or(crate::lang::pick("Kext adı", "Kext name"))?;
             let current = installed(&path).unwrap_or_else(|| "?".into());
             let status = match catalog[name]["version"].as_str() {
                 Some(v) if older(&path, v) => format!("→ {v}"),
-                Some(v) => format!("• korunacak (katalog {v})"),
-                None => "• katalog dışı, korunacak".into(),
+                Some(v) => {
+                    crate::local_format!("• korunacak (katalog {v})", "• keep (catalog {v})")
+                }
+                None => crate::lang::pick("• katalog dışı, korunacak", "• keep (outside catalog)")
+                    .into(),
             };
             rows.push(format!("{name} {current}  {status}"));
         }
@@ -61,7 +65,11 @@ pub(super) fn refresh(
     progress: impl Fn(&str),
 ) -> Result<Vec<String>> {
     if efi.join("OC/vault.plist").exists() || efi.join("OC/vault.sig").exists() {
-        return Err("Vault korumalı EFI otomatik güncellenemez.".into());
+        return Err(crate::lang::pick(
+            "Vault korumalı EFI otomatik güncellenemez.",
+            "Cannot automatically update a Vault-protected EFI.",
+        )
+        .into());
     }
     let mut changed = vec![];
     if core {
@@ -104,24 +112,39 @@ pub(super) fn refresh(
         }
     }
     if kexts {
-        for (name, entry) in catalog.as_object().ok_or("Katalog")? {
+        for (name, entry) in catalog
+            .as_object()
+            .ok_or(crate::lang::pick("Katalog", "Catalog"))?
+        {
             if name == "OpenCore" {
                 continue;
             }
             let rel = format!("OC/Kexts/{name}.kext");
             let dir = efi.join(&rel);
-            let target = entry["version"].as_str().ok_or("Katalog sürümü")?;
+            let target = entry["version"]
+                .as_str()
+                .ok_or(crate::lang::pick("Katalog sürümü", "Catalog version"))?;
             if !dir.is_dir() || !older(&dir, target) {
                 continue;
             }
-            progress(&format!("{name} {target} indiriliyor…"));
+            progress(&crate::local_format!(
+                "{name} {target} indiriliyor…",
+                "Downloading {name} {target}…"
+            ));
             let bytes = fetch(entry)?;
             package::verify(&bytes, entry["sha256"].as_str().ok_or("Kext SHA-256")?)?;
-            let temp = tempfile::tempdir_in(efi.parent().ok_or("Çalışma dizini")?)?;
+            let temp = tempfile::tempdir_in(
+                efi.parent()
+                    .ok_or(crate::lang::pick("Çalışma dizini", "Working directory"))?,
+            )?;
             package::extract(name, &bytes, temp.path())?;
             let new = temp.path().join("EFI").join(rel);
             if installed(&new).as_deref().and_then(version) != version(target) {
-                return Err(format!("{name} paket sürümü eşleşmedi").into());
+                return Err(crate::local_format!(
+                    "{name} paket sürümü eşleşmedi",
+                    "{name} package version mismatch"
+                )
+                .into());
             }
             // Only the disposable staging copy is replaced here.
             fs::rename(&dir, temp.path().join("old"))?;

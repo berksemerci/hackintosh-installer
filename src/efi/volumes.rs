@@ -18,7 +18,11 @@ impl Volume {
     }
     pub fn check(&self, list: &[Volume]) -> Result<()> {
         if !list.contains(self) || list.iter().filter(|v| v.root == self.root).count() != 1 {
-            return Err("Bölüm değişti. EFI listesini yenileyin.".into());
+            return Err(crate::lang::pick(
+                "Bölüm değişti. EFI listesini yenileyin.",
+                "Partition changed. Refresh the EFI list.",
+            )
+            .into());
         }
         Ok(())
     }

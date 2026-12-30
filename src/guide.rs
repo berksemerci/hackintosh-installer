@@ -1,53 +1,81 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::{Value, advisor::items};
 fn text(v: &Value) -> &str {
-    v.as_str().unwrap_or("Belirlenemedi")
+    v.as_str()
+        .unwrap_or(crate::lang::pick("Belirlenemedi", "Not detected"))
 }
 pub const USB: &str = if cfg!(windows) {
     "https://dortania.github.io/OpenCore-Install-Guide/installer-guide/winblows-install.html"
 } else {
     "https://dortania.github.io/OpenCore-Install-Guide/installer-guide/linux-install.html"
 };
-pub const STEPS: [(&str, &str, &str); 7] = [
-    (
-        "Donanımı doğrulayın",
-        "Uyumluluk sayfasındaki engelleri çözün. Desteklenen ekran kartına bağlı bir görüntü çıkışı ve kurtarma için çalışan ağ bağlantısı gerekir. Kırmızı uyarı varsa burada durun.",
-        "https://dortania.github.io/OpenCore-Install-Guide/macos-limits.html",
-    ),
-    (
-        "Verileri ve mevcut EFI’yi yedekleyin",
-        "Kişisel dosyaları, mevcut EFI bölümünü ve varsa disk şifreleme kurtarma anahtarını ayrı bir ortama yedekleyin. Yedeği açabildiğinizi doğrulayın. Hedef diski model ve kapasiteyle tanımlayın.",
-        "https://dortania.github.io/OpenCore-Install-Guide/",
-    ),
-    (
-        "EFI taslağını tamamlayın",
-        "EFI hazırlığı sayfasında hedef klasörü seçin. draft/report.json içindeki önerileri okuyun. ACPI yollarını, SMBIOS kimliklerini, USB haritasını ve işlemci yamalarını doğrulayın. Değişikliklerden sonra validate komutunu tekrar çalıştırın. ocvalidate başarısı tek başına yeterli değildir.",
-        "https://dortania.github.io/OpenCore-Install-Guide/config.plist/",
-    ),
-    (
-        "Kurtarma USB’sini hazırlayın",
-        "Recovery / USB sayfasında taslağı seçip Python 3.8+ ile Recovery indirin. Verilerinizi yedekleyin. Mevcut FAT32 bölümüne kopyalayabilir veya otomatik bölümlemeyi seçebilirsiniz. İkinci seçenek tüm USB diskini siler. Windows için yönetici yetkisi gerekir. Linux için bölümleri ayırın. Model ve seri numarasını kontrol edip silme kodunu girin. Doğrulama bitene kadar belleği çıkarmayın.",
-        USB,
-    ),
-    (
-        "Dosya düzenini kontrol edin",
-        "USB kökünde EFI ve com.apple.recovery.boot klasörleri yan yana olmalı. Tamamladığınız EFI klasöründe BOOT/BOOTx64.efi ve OC/config.plist bulunmalı. Kurtarma klasöründe eşleşen .dmg ve .chunklist dosyalarını doğrulayın. draft klasörünün tamamını kopyalamayın.",
-        USB,
-    ),
-    (
-        "USB üzerinden başlatın",
-        "Tek seferlik UEFI önyükleme menüsünden USB’yi seçin. OpenCore menüsünde kurtarma girdisi gizliyse boşluk tuşuna basın. Kurtarmada ağı doğrulayın. Yalnızca önceden belirlediğiniz boş hedefe kurun. Hedef belirsizse Disk İzlencesi’nde hiçbir diski silmeyin.",
-        "https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html",
-    ),
-    (
-        "İlk açılışı sınayın",
-        "Kurulum sırasında yeniden başlatmalarda USB üzerinden OpenCore’a dönün. Ara aşamalarda macOS Installer, tamamlanınca kurulu sistem girdisini seçin. USB’yi saklayın. Grafik hızlandırma, ses, ağ, USB ve uyku işlevlerini test etmeden dahili EFI’yi değiştirmeyin.",
-        "https://dortania.github.io/OpenCore-Post-Install/",
-    ),
-];
+pub fn steps() -> [(&'static str, &'static str, &'static str); 7] {
+    [
+        (
+            crate::lang::pick("Donanımı doğrulayın", "Verify your hardware"),
+            crate::lang::pick(
+                "Uyumluluk sayfasındaki engelleri çözün. Desteklenen ekran kartına bağlı bir görüntü çıkışı ve ağdan önyükleme için uyumlu UEFI gerekir. Kırmızı uyarı varsa burada durun.",
+                "Resolve the blockers on the Compatibility page. You need a display connected to a supported GPU and compatible UEFI firmware for network boot. Stop if any red warnings remain.",
+            ),
+            "https://dortania.github.io/OpenCore-Install-Guide/macos-limits.html",
+        ),
+        (
+            crate::lang::pick(
+                "Verileri ve mevcut EFI’yi yedekleyin",
+                "Back up your files and current EFI",
+            ),
+            crate::lang::pick(
+                "Kişisel dosyaları, mevcut EFI bölümünü ve varsa disk şifreleme kurtarma anahtarını ayrı bir ortama yedekleyin. Yedeği açabildiğinizi doğrulayın. Hedef diski model ve kapasiteyle tanımlayın.",
+                "Back up personal data, the active EFI partition and any disk encryption recovery keys to separate storage. Verify the backup opens. Identify the destination by model and capacity.",
+            ),
+            "https://dortania.github.io/OpenCore-Install-Guide/",
+        ),
+        (
+            crate::lang::pick("EFI taslağını tamamlayın", "Complete your EFI draft"),
+            crate::lang::pick(
+                "EFI hazırlığı sayfasında hedef klasörü seçin. draft/report.json içindeki önerileri okuyun. ACPI yollarını, SMBIOS kimliklerini, USB haritasını ve işlemci yamalarını doğrulayın. Değişikliklerden sonra validate komutunu tekrar çalıştırın. ocvalidate başarısı tek başına yeterli değildir.",
+                "Select an output folder in EFI setup and review draft/report.json. Check ACPI paths, SMBIOS identifiers, USB mapping and CPU patches. Run validate after edits. Passing ocvalidate alone does not guarantee a successful boot.",
+            ),
+            "https://dortania.github.io/OpenCore-Install-Guide/config.plist/",
+        ),
+        (
+            crate::lang::pick("OpenCore USB hazırlayın", "Prepare the OpenCore USB"),
+            crate::lang::pick(
+                "Önyükleme USB sayfasında taslağı seçin. Yedek alın. Mevcut FAT32 bölümüne kopyalayın veya tüm USB diskini silen otomatik bölümlemeyi seçin. Modeli ve seri numarasını doğrulayın. Yazma bitene kadar belleği çıkarmayın.",
+                "Select the draft under Boot USB. Back up your files. Copy to an existing FAT32 partition or use automatic partitioning, which erases the entire USB drive. Check the model and serial number before confirming. Wait for verification.",
+            ),
+            USB,
+        ),
+        (
+            crate::lang::pick("Dosya düzenini kontrol edin", "Check the directory layout"),
+            crate::lang::pick(
+                "USB kökünde EFI/BOOT/BOOTx64.efi, EFI/OC/OpenCore.efi ve EFI/OC/config.plist dosyalarını kontrol edin. Bu paket macOS içermez. Ağdan başlatacaksanız OpenNetworkBoot sürücüsünü, HTTPS adresini veya DHCP ayarlarını doğrulayın.",
+                "Check EFI/BOOT/BOOTx64.efi, EFI/OC/OpenCore.efi and EFI/OC/config.plist on the USB. This package contains no macOS files. For network boot, check OpenNetworkBoot and your HTTPS boot URL or DHCP settings.",
+            ),
+            USB,
+        ),
+        (
+            crate::lang::pick("USB üzerinden başlatın", "Boot from USB"),
+            crate::lang::pick(
+                "UEFI açılış menüsünden USB seçin. OpenCore içinde ayrı yükleyiciyi veya yapılandırdığınız ağ girdisini açın. Ağdan başlatma için uyumlu UEFI ve güvenilen bir sunucu gerekir. Kurulum hedefi belirsizse işlem yapmayın.",
+                "Choose the USB from the UEFI boot menu. In OpenCore choose separate installation media or your configured network entry. Network boot needs compatible firmware and a trusted server. Stop if you are unsure which disk to use.",
+            ),
+            "https://dortania.github.io/OpenCore-Install-Guide/installation/installation-process.html",
+        ),
+        (
+            crate::lang::pick("İlk açılışı sınayın", "Test the first boot"),
+            crate::lang::pick(
+                "Kurulum sırasında yeniden başlatmalarda USB üzerinden OpenCore’a dönün. Ara aşamalarda macOS Installer, tamamlanınca kurulu sistem girdisini seçin. USB’yi saklayın. Grafik hızlandırma, ses, ağ, USB ve uyku işlevlerini test etmeden dahili EFI’yi değiştirmeyin.",
+                "Return to OpenCore on the USB after each reboot. Choose macOS Installer during installation and the installed system when complete. Keep the USB. Test graphics acceleration, audio, networking, USB and sleep before changing the internal EFI.",
+            ),
+            "https://dortania.github.io/OpenCore-Post-Install/",
+        ),
+    ]
+}
 pub fn document(plan: &Value, done: &[bool; 7]) -> String {
-    let mut s = format!(
+    let mut s = crate::local_format!(
         "Hackintosh Installer • Kurulum rehberi\nHedef macOS: {}\n{}\n\n",
+        "Hackintosh Installer • Installation guide\nTarget macOS: {}\n{}\n\n",
         text(&plan["target_macos"]),
         text(&plan["advice"]["reason"])
     );
@@ -59,7 +87,7 @@ pub fn document(plan: &Value, done: &[bool; 7]) -> String {
             text(&f["action"])
         ));
     }
-    for (i, (name, body, url)) in STEPS.iter().enumerate() {
+    for (i, (name, body, url)) in steps().iter().enumerate() {
         s.push_str(&format!(
             "[{}] {}. {}\n{}\n{}\n\n",
             if done[i] { "x" } else { " " },

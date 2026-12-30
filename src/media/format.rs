@@ -55,10 +55,18 @@ impl Disk {
                 != 1
             || !list.contains(self)
         {
-            return Err("Silme kodu veya disk kimliği doğrulanamadı. Listeyi yenileyin.".into());
+            return Err(crate::lang::pick(
+                "Silme kodu veya disk kimliği doğrulanamadı. Listeyi yenileyin.",
+                "Erase code or disk identity check failed. Refresh the list.",
+            )
+            .into());
         }
         if required > self.bytes - 8 * MIB || required > 30 * 1024 * MIB {
-            return Err("USB kapasitesi veya bölüm sınırı yetersiz.".into());
+            return Err(crate::lang::pick(
+                "USB kapasitesi veya bölüm sınırı yetersiz.",
+                "Insufficient USB capacity or partition size.",
+            )
+            .into());
         }
         Ok(())
     }
@@ -119,8 +127,9 @@ pub fn disks() -> Result<Vec<Disk>> {
         ])
         .output()?;
     if !out.status.success() {
-        return Err(format!(
+        return Err(crate::local_format!(
             "USB taraması başarısız: {}",
+            "USB scan failed: {}",
             String::from_utf8_lossy(&out.stderr)
         )
         .into());
@@ -141,7 +150,10 @@ pub fn disks() -> Result<Vec<Disk>> {
 
 pub fn prepare(root: &Path, disk: &Disk, code: &str, progress: impl Fn(&str)) -> Result<()> {
     disk.check(&disks()?, code, 0)?;
-    progress("Silme öncesi EFI, ocvalidate ve Apple Recovery kontrol ediliyor…");
+    progress(crate::lang::pick(
+        "Silme öncesi EFI, sürücüler ve ocvalidate kontrol ediliyor…",
+        "Checking EFI, drivers and ocvalidate before erasing…",
+    ));
     let (files, needed) = validated(root)?;
     disk.check(&disks()?, code, needed)?;
     #[cfg(windows)]
@@ -155,16 +167,26 @@ pub fn prepare(root: &Path, disk: &Disk, code: &str, progress: impl Fn(&str)) ->
             let canonical = src.canonicalize()?;
             let path = canonical
                 .to_str()
-                .ok_or("Yerel sürücü gerekli")?
+                .ok_or(crate::lang::pick(
+                    "Yerel sürücü gerekli",
+                    "Local drive required",
+                ))?
                 .trim_start_matches(r"\\?\");
             if !path.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
                 || !path[1..].starts_with(r":\")
             {
-                return Err("Taslak ve uygulama yerel bir diskte olmalı.".into());
+                return Err(crate::lang::pick(
+                    "Taslak ve uygulama yerel bir diskte olmalı.",
+                    "Keep the draft and application on local drives.",
+                )
+                .into());
             }
             letters.push(path[..1].to_owned());
         }
-        progress("USB siliniyor • MBR ve etkin FAT32 bölümü oluşturuluyor…");
+        progress(crate::lang::pick(
+            "USB siliniyor • MBR ve etkin FAT32 bölümü oluşturuluyor…",
+            "Erasing USB • Creating MBR and active FAT32 partition…",
+        ));
         let out = windows("prepare")
             .env("HI_ID", &disk.id)
             .env("HI_PATH", &disk.path)
@@ -174,8 +196,9 @@ pub fn prepare(root: &Path, disk: &Disk, code: &str, progress: impl Fn(&str)) ->
             .env("HI_PROTECT", letters.join(","))
             .output()?;
         if !out.status.success() {
-            return Err(format!(
+            return Err(crate::local_format!(
                 "USB hazırlanamadı. Yönetici yetkisini ve disk durumunu kontrol edin. {}",
+                "USB preparation failed. Check administrator privileges and disk status. {}",
                 String::from_utf8_lossy(&out.stderr)
             )
             .into());
@@ -183,9 +206,16 @@ pub fn prepare(root: &Path, disk: &Disk, code: &str, progress: impl Fn(&str)) ->
         let dest = PathBuf::from(String::from_utf8(out.stdout)?.trim());
         disk.check(&disks()?, code, needed)?;
         if !drives()?.contains(&dest) || fs2::available_space(&dest)? < needed {
-            return Err("Yeni USB bölümü doğrulanamadı".into());
+            return Err(crate::lang::pick(
+                "Yeni USB bölümü doğrulanamadı",
+                "Could not verify the new USB partition",
+            )
+            .into());
         }
-        progress("EFI ve Recovery kopyalanıyor, SHA-256 denetleniyor…");
+        progress(crate::lang::pick(
+            "EFI kopyalanıyor, SHA-256 denetleniyor…",
+            "Copying EFI and checking SHA-256…",
+        ));
         copy_volume(&files, &dest)
     }
     #[cfg(target_os = "linux")]
@@ -195,7 +225,10 @@ pub fn prepare(root: &Path, disk: &Disk, code: &str, progress: impl Fn(&str)) ->
         let img = temp.path().join("install.img");
         let size = needed.div_ceil(MIB).max(512) * MIB;
         disk.check(std::slice::from_ref(disk), code, size)?;
-        progress("MBR ve FAT32 kurulum görüntüsü hazırlanıyor…");
+        progress(crate::lang::pick(
+            "MBR ve FAT32 kurulum görüntüsü hazırlanıyor…",
+            "Preparing the MBR and FAT32 installation image…",
+        ));
         image(&files, &img, size)?;
         let mut dev = fs::OpenOptions::new()
             .read(true)
@@ -203,7 +236,10 @@ pub fn prepare(root: &Path, disk: &Disk, code: &str, progress: impl Fn(&str)) ->
             .custom_flags(libc::O_EXCL | libc::O_NOFOLLOW)
             .open(&disk.id)
             .map_err(|e| {
-                format!("USB kilitlenemedi. Bölümleri ayırın ve yazma iznini kontrol edin: {e}")
+                crate::local_format!(
+                    "USB kilitlenemedi. Bölümleri ayırın ve yazma iznini kontrol edin: {e}",
+                    "Cannot lock USB. Unmount partitions and check write access: {e}"
+                )
             })?;
         let meta = dev.metadata()?;
         let number = meta.rdev();
@@ -211,10 +247,13 @@ pub fn prepare(root: &Path, disk: &Disk, code: &str, progress: impl Fn(&str)) ->
             || disk.path != format!("{}:{}", libc::major(number), libc::minor(number))
             || dev.seek(SeekFrom::End(0))? != disk.bytes
         {
-            return Err("USB aygıtı değişti.".into());
+            return Err(crate::lang::pick("USB aygıtı değişti.", "USB device changed.").into());
         }
         disk.check(&disks()?, code, size)?;
-        progress("USB siliniyor • MBR, FAT32 ve kurulum dosyaları yazılıyor…");
+        progress(crate::lang::pick(
+            "USB siliniyor • MBR, FAT32 ve kurulum dosyaları yazılıyor…",
+            "Erasing USB • Writing MBR, FAT32 and installation files…",
+        ));
         flash(&mut fs::File::open(img)?, &mut dev)?;
         Ok(())
     }
@@ -224,7 +263,7 @@ pub fn prepare(root: &Path, disk: &Disk, code: &str, progress: impl Fn(&str)) ->
 fn flash(src: &mut fs::File, dst: &mut fs::File) -> Result<()> {
     let len = src.metadata()?.len();
     if len < 2 * MIB || len + MIB > dst.seek(SeekFrom::End(0))? {
-        return Err("Disk boyutu uygun değil".into());
+        return Err(crate::lang::pick("Disk boyutu uygun değil", "Invalid disk size").into());
     }
     src.rewind()?;
     let expected = digest(&mut *src)?;
@@ -234,12 +273,16 @@ fn flash(src: &mut fs::File, dst: &mut fs::File) -> Result<()> {
     dst.write_all(&vec![0; MIB as usize])?;
     dst.rewind()?;
     if io::copy(src, dst)? != len {
-        return Err("Eksik yazma".into());
+        return Err(crate::lang::pick("Eksik yazma", "Incomplete write").into());
     }
     dst.sync_all()?;
     dst.rewind()?;
     if digest(dst.take(len))? != expected {
-        return Err("USB SHA-256 doğrulaması başarısız".into());
+        return Err(crate::lang::pick(
+            "USB SHA-256 doğrulaması başarısız",
+            "USB SHA-256 verification failed",
+        )
+        .into());
     }
     Ok(())
 }
@@ -313,7 +356,7 @@ mod tests {
         let img = dir.path().join("media.img");
         let files = vec![
             ("EFI/BOOT/BOOTx64.efi".into(), src.clone()),
-            ("com.apple.recovery.boot/BaseSystem.dmg".into(), src),
+            ("EFI/OC/OpenCore.efi".into(), src),
         ];
         let size = 128 * MIB;
         image(&files, &img, size)?;

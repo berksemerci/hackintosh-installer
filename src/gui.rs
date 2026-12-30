@@ -12,6 +12,7 @@ mod controls;
 mod maintenance;
 mod media_ui;
 mod picker;
+mod settings;
 use crate::advisor::items;
 use controls::{Glyph, button, field_box};
 use picker::{Choice, Mode, Picker};
@@ -26,16 +27,19 @@ const BLUE: C = C::from_rgb(65, 100, 201);
 const GOLD: C = C::from_rgb(155, 87, 4);
 const RED: C = C::from_rgb(190, 42, 64);
 const GREEN: C = C::from_rgb(4, 121, 94);
-const PAGES: [&str; 8] = [
-    "Genel bakış",
-    "Donanım",
-    "macOS seçimi",
-    "Uyumluluk",
-    "EFI hazırlığı",
-    "Kurulum rehberi",
-    "Recovery / USB",
-    "EFI bakımı",
-];
+fn pages() -> [&'static str; 9] {
+    [
+        crate::lang::pick("Genel bakış", "Overview"),
+        crate::lang::pick("Donanım", "Hardware"),
+        crate::lang::pick("macOS seçimi", "macOS version"),
+        crate::lang::pick("Uyumluluk", "Compatibility"),
+        crate::lang::pick("EFI hazırlığı", "EFI setup"),
+        crate::lang::pick("Kurulum rehberi", "Installation guide"),
+        crate::lang::pick("Önyükleme USB’si", "Boot USB"),
+        crate::lang::pick("EFI bakımı", "EFI maintenance"),
+        crate::lang::pick("Ayarlar", "Settings"),
+    ]
+}
 pub fn run() -> Result<()> {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/logo.png"))?;
     let logo = egui::ColorImage::from_rgba_unmultiplied(
@@ -56,6 +60,7 @@ pub fn run() -> Result<()> {
         Box::new(|cc| {
             style(&cc.egui_ctx);
             let mut wizard = Wizard {
+                settings: settings::Settings::open(&cc.egui_ctx),
                 logo: Some(cc.egui_ctx.load_texture("logo", logo, Default::default())),
                 ..Default::default()
             };
@@ -115,6 +120,7 @@ fn style(ctx: &Context) {
     });
 }
 enum Event {
+    Update(std::result::Result<(String, tempfile::TempPath), String>),
     Progress(String),
     Scanned(Value),
     Media(String),
@@ -126,6 +132,7 @@ enum Event {
     Error(String),
 }
 struct Wizard {
+    settings: settings::Settings,
     logo: Option<egui::TextureHandle>,
     step: usize,
     version: String,
@@ -133,6 +140,9 @@ struct Wizard {
     plan: Value,
     folder: String,
     approved: bool,
+    make_image: bool,
+    network_boot: bool,
+    boot_url: String,
     worker: Option<Receiver<Event>>,
     status: String,
     error: String,
@@ -151,12 +161,16 @@ impl Default for Wizard {
     fn default() -> Self {
         Self {
             logo: None,
+            settings: Default::default(),
             step: 0,
             version: String::new(),
             hw: Value::Null,
             plan: Value::Null,
             folder: String::new(),
             approved: false,
+            make_image: false,
+            network_boot: false,
+            boot_url: String::new(),
             worker: None,
             status: String::new(),
             error: String::new(),
@@ -177,7 +191,11 @@ impl Default for Wizard {
 fn destination(folder: &str) -> Result<PathBuf> {
     let parent = Path::new(folder.trim());
     if !parent.is_absolute() || !parent.is_dir() {
-        return Err("Mevcut bir ana klasör seçin.".into());
+        return Err(crate::lang::pick(
+            "Mevcut bir ana klasör seçin.",
+            "Choose an existing parent folder.",
+        )
+        .into());
     }
     for i in 1..=999 {
         let path = parent.join(if i == 1 {
@@ -189,7 +207,11 @@ fn destination(folder: &str) -> Result<PathBuf> {
             return Ok(path);
         }
     }
-    Err("Yeni bir çıktı klasörü seçin.".into())
+    Err(crate::lang::pick(
+        "Yeni bir çıktı klasörü seçin.",
+        "Choose a new output folder.",
+    )
+    .into())
 }
 
 fn card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
@@ -206,7 +228,7 @@ fn card(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
 fn text(v: &Value) -> &str {
     v.as_str()
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or("Belirlenemedi")
+        .unwrap_or(crate::lang::pick("Belirlenemedi", "Not detected"))
 }
 fn hint(ui: &mut Ui, s: &str) {
     ui.label(RichText::new(s).size(14.).color(MUTED));
@@ -234,14 +256,16 @@ fn row(ui: &mut Ui, k: &str, v: &str) {
 }
 fn label(status: &str) -> (&'static str, C) {
     match status {
-        "blocked" | "unsupported" => ("Engel", RED),
-        "risk" => ("Risk", RED),
-        "conditional" => ("Koşullu", GOLD),
-        "candidate" => ("Aday", GREEN),
-        "below_minimum" | "above_maximum" => ("Sürüm sınırı", RED),
-        "patch_required" => ("Yama gerekli", GOLD),
-        "review" => ("İnceleyin", GOLD),
-        _ => ("Belirsiz", MUTED),
+        "blocked" | "unsupported" => (crate::lang::pick("Engel", "Blocked"), RED),
+        "risk" => (crate::lang::pick("Risk", "Risk"), RED),
+        "conditional" => (crate::lang::pick("Koşullu", "Conditional"), GOLD),
+        "candidate" => (crate::lang::pick("Aday", "Candidate"), GREEN),
+        "below_minimum" | "above_maximum" => {
+            (crate::lang::pick("Sürüm sınırı", "Version limit"), RED)
+        }
+        "patch_required" => (crate::lang::pick("Yama gerekli", "Patch required"), GOLD),
+        "review" => (crate::lang::pick("İnceleyin", "Review"), GOLD),
+        _ => (crate::lang::pick("Belirsiz", "Unknown"), MUTED),
     }
 }
 fn bytes(v: &Value, divisor: f64, unit: &str) -> String {
@@ -282,7 +306,9 @@ impl Wizard {
         self.worker = Some(rx);
         self.status = status.into();
         let ctx = ctx.clone();
+        let english = crate::lang::english();
         thread::spawn(move || {
+            crate::lang::set(english);
             let event = job(&tx, &ctx).unwrap_or_else(|e| Event::Error(e.to_string()));
             let _ = tx.send(event);
             ctx.request_repaint();
@@ -293,9 +319,16 @@ impl Wizard {
             let msg = match rx.try_recv() {
                 Ok(e) => e,
                 Err(mpsc::TryRecvError::Empty) => break,
-                Err(_) => Event::Error("İşlem beklenmedik biçimde durdu.".into()),
+                Err(_) => Event::Error(
+                    crate::lang::pick(
+                        "İşlem beklenmedik biçimde durdu.",
+                        "The operation stopped unexpectedly.",
+                    )
+                    .into(),
+                ),
             };
             match msg {
+                Event::Update(r) => self.settings.finish(r),
                 Event::Progress(s) => {
                     self.status = s;
                     continue;
@@ -320,7 +353,7 @@ impl Wizard {
                 Event::Maintained(s) => self.maintenance.result = s,
                 Event::Volumes(list) => {
                     if list.is_empty() {
-                        self.error="FAT32 USB veya sistem EFI bölümü bulunamadı. Bölüm bağlantısını ve izinleri denetleyin.".into();
+                        self.error=crate::lang::pick("FAT32 USB veya sistem EFI bölümü bulunamadı. Bölüm bağlantısını ve izinleri denetleyin.", "No FAT32 USB or system EFI partition found. Check mounts and permissions.").into();
                     }
                     self.maintenance.list = list;
                 }
@@ -363,9 +396,11 @@ impl Wizard {
         }
         self.error.clear();
         match self.step {
-            0 => self.start(ctx, "Donanım taranıyor…", |_, _| {
-                Ok(Event::Scanned(crate::scan()?))
-            }),
+            0 => self.start(
+                ctx,
+                crate::lang::pick("Donanım taranıyor…", "Scanning hardware…"),
+                |_, _| Ok(Event::Scanned(crate::scan()?)),
+            ),
             1 => {
                 if !self.version.is_empty() {
                     self.choose(&self.version.clone())?;
@@ -375,29 +410,59 @@ impl Wizard {
             }
             2 => {
                 if self.version.is_empty() {
-                    return Err("Donanım ekranından bir hedef sürüm seçin.".into());
+                    return Err(crate::lang::pick(
+                        "Donanım ekranından bir hedef sürüm seçin.",
+                        "Choose a target version on the hardware page.",
+                    )
+                    .into());
                 }
                 self.choose(&self.version.clone())?;
                 self.step = 3;
             }
             3 => {
                 if !self.approved {
-                    return Err("Taslak uyarısını onaylayın.".into());
+                    return Err(crate::lang::pick(
+                        "Taslak uyarısını onaylayın.",
+                        "Confirm the draft warning.",
+                    )
+                    .into());
                 }
                 let root = destination(&self.folder)?;
-                let plan = self.plan.clone();
-                self.start(ctx, "Hazırlanıyor…", move |tx, ctx| {
-                    crate::package::prepare_with(&plan, &root, |msg| {
-                        let _ = tx.send(Event::Progress(msg.into()));
-                        ctx.request_repaint();
-                    })
-                    .map_err(|e| format!("{e}  •  {}", root.display()))?;
-                    Ok(Event::Done(root.join("draft")))
+                let mut plan = self.plan.clone();
+                let image = self.make_image && crate::bundle::check(&plan).is_ok();
+                let network = self.network_boot.then(|| {
+                    if self.boot_url.trim().is_empty() {
+                        "dhcp".to_owned()
+                    } else {
+                        self.boot_url.trim().to_owned()
+                    }
                 });
+                if let Some(address) = &network {
+                    crate::bundle::arguments(address)?;
+                    plan["network_boot"] = address.clone().into();
+                }
+                self.start(
+                    ctx,
+                    crate::lang::pick("Hazırlanıyor…", "Preparing…"),
+                    move |tx, ctx| {
+                        let progress = |msg: &str| {
+                            let _ = tx.send(Event::Progress(msg.into()));
+                            ctx.request_repaint();
+                        };
+                        if image {
+                            crate::bundle::create(&plan, &root, network.as_deref(), progress)
+                        } else {
+                            crate::package::prepare_with(&plan, &root, progress)
+                        }
+                        .map_err(|e| format!("{e}  •  {}", root.display()))?;
+                        Ok(Event::Done(root.join("draft")))
+                    },
+                );
             }
             _ => {
                 *self = Self {
                     logo: self.logo.take(),
+                    settings: std::mem::take(&mut self.settings),
                     ..Default::default()
                 }
             }
@@ -420,20 +485,27 @@ impl Wizard {
         let pci = items(&hw["pci"]);
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                title(ui, "Donanım envanteri");
+                title(
+                    ui,
+                    crate::lang::pick("Donanım envanteri", "Hardware inventory"),
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    pill(ui, &format!("{} PCI aygıtı", pci.len()), BLUE)
+                    pill(
+                        ui,
+                        &crate::local_format!("{} PCI aygıtı", "{} PCI devices", pci.len()),
+                        BLUE,
+                    )
                 });
             });
             ui.separator();
             let cpu = text(&hw["cpu"]).replace("(R)", "").replace("(TM)", "");
             let cores = hw["cores"]
                 .as_u64()
-                .map(|v| format!("{v} çekirdek"))
+                .map(|v| crate::local_format!("{v} çekirdek", "{v} cores"))
                 .unwrap_or_default();
             let threads = hw["threads"]
                 .as_u64()
-                .map(|v| format!("{v} iş parçacığı"))
+                .map(|v| crate::local_format!("{v} iş parçacığı", "{v} threads"))
                 .unwrap_or_default();
             let (state, col) = label(field(&c["cpu"]["status"]));
             detail(ui, "CPU", &cpu, &join(&[&cores, &threads, state]), col);
@@ -458,11 +530,14 @@ impl Wizard {
                 detail(
                     ui,
                     "RAM",
-                    &format!("{ram} bellek"),
+                    &crate::local_format!("{ram} bellek", "{ram} memory"),
                     if cfg!(windows) {
-                        "Takılı fiziksel bellek"
+                        crate::lang::pick("Takılı fiziksel bellek", "Installed physical memory")
                     } else {
-                        "Çekirdeğin gördüğü toplam bellek"
+                        crate::lang::pick(
+                            "Çekirdeğin gördüğü toplam bellek",
+                            "Total memory visible to the kernel",
+                        )
                     },
                     BLUE,
                 );
@@ -474,7 +549,7 @@ impl Wizard {
                     "1002:73ff" => "Radeon RX 6600 / XT",
                     "8086:4680" => "Intel UHD Graphics 770",
                     "10de:2d05" => "GeForce RTX 5060",
-                    _ => "Grafik denetleyicisi",
+                    _ => crate::lang::pick("Grafik denetleyicisi", "Graphics controller"),
                 };
                 detail(
                     ui,
@@ -497,7 +572,10 @@ impl Wizard {
                         name,
                         &join(&[
                             field(&d["id"]),
-                            d["kext"].as_str().unwrap_or("Elle doğrulanmalı"),
+                            d["kext"].as_str().unwrap_or(crate::lang::pick(
+                                "Elle doğrulanmalı",
+                                "Manual check required",
+                            )),
                         ]),
                         label(field(&d["status"])).1,
                     );
@@ -519,31 +597,37 @@ impl Wizard {
                 );
             }
             ui.separator();
-            ui.collapsing("Tüm PCI aygıtlarını göster", |ui| {
-                field_box(
-                    ui,
-                    &mut self.filter,
-                    "Model, sınıf veya PCI kimliği ara",
-                    Glyph::Search,
-                    ui.available_width(),
-                    false,
-                );
-                for d in pci {
-                    let line = join(&[field(&d["id"]), field(&d["class"]), field(&d["name"])]);
-                    if line.to_lowercase().contains(&self.filter.to_lowercase()) {
-                        hint(ui, &line);
+            ui.collapsing(
+                crate::lang::pick("Tüm PCI aygıtlarını göster", "Show all PCI devices"),
+                |ui| {
+                    field_box(
+                        ui,
+                        &mut self.filter,
+                        crate::lang::pick(
+                            "Model, sınıf veya PCI kimliği ara",
+                            "Search by model, class or PCI ID",
+                        ),
+                        Glyph::Search,
+                        ui.available_width(),
+                        false,
+                    );
+                    for d in pci {
+                        let line = join(&[field(&d["id"]), field(&d["class"]), field(&d["name"])]);
+                        if line.to_lowercase().contains(&self.filter.to_lowercase()) {
+                            hint(ui, &line);
+                        }
                     }
-                }
-            });
+                },
+            );
         });
     }
     fn versions(&mut self, ui: &mut Ui) {
         let mut choice = None;
         card(ui, |ui| {
             ui.horizontal(|ui| {
-                title(ui, "macOS sürümleri");
+                title(ui, crate::lang::pick("macOS sürümleri", "macOS versions"));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    hint(ui, "Hedef seçin")
+                    hint(ui, crate::lang::pick("Hedef seçin", "Choose a target"))
                 });
             });
             ui.separator();
@@ -554,7 +638,7 @@ impl Wizard {
                 let active = self.version == version;
                 let (mut state, mut color) = label(field(&item["status"]));
                 if advice["recommended"] == version {
-                    state = "Önerilen";
+                    state = crate::lang::pick("Önerilen", "Recommended");
                     color = MINT;
                 }
                 let (r, res) =
@@ -604,12 +688,12 @@ impl Wizard {
             }
             ui.separator();
             ui.horizontal(|ui| {
-                hint(ui, "Özel sürüm");
+                hint(ui, crate::lang::pick("Özel sürüm", "Custom version"));
                 let invalid = !self.version.is_empty() && Version::parse(&self.version).is_err();
                 if field_box(
                     ui,
                     &mut self.version,
-                    "Örn. 14.5",
+                    crate::lang::pick("Örn. 14.5", "Example: 14.5"),
                     Glyph::Version,
                     ui.available_width(),
                     invalid,
@@ -627,7 +711,13 @@ impl Wizard {
                 }
             });
             ui.add_space(5.);
-            hint(ui, "Seçim, EFI taslağının hedefidir. macOS indirilmez.");
+            hint(
+                ui,
+                crate::lang::pick(
+                    "Seçim, EFI taslağının hedefidir. macOS indirilmez.",
+                    "This selects the target for the EFI draft. It does not download macOS.",
+                ),
+            );
         });
         if let Some(v) = choice
             && let Err(e) = self.choose(&v)
@@ -639,7 +729,13 @@ impl Wizard {
         let p = &self.plan;
         let a = &p["advice"];
         ui.horizontal(|ui| {
-            title(ui, "Uyumluluk ve çözüm önerileri");
+            title(
+                ui,
+                crate::lang::pick(
+                    "Uyumluluk ve çözüm önerileri",
+                    "Compatibility and suggested fixes",
+                ),
+            );
             if !self.version.is_empty() {
                 pill(ui, &format!("macOS {}", self.version), BLUE);
             }
@@ -647,9 +743,9 @@ impl Wizard {
         hint(ui, field(&a["reason"]));
         for item in items(&a["findings"]) {
             let (tag, col) = match field(&item["level"]) {
-                "block" => ("Engel", RED),
-                "review" => ("Kontrol", GOLD),
-                _ => ("Bilgi", BLUE),
+                "block" => (crate::lang::pick("Engel", "Blocked"), RED),
+                "review" => (crate::lang::pick("Kontrol", "Check"), GOLD),
+                _ => (crate::lang::pick("Bilgi", "Info"), BLUE),
             };
             card(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -661,12 +757,12 @@ impl Wizard {
             });
         }
         card(ui, |ui| {
-            title(ui, "Platform notları");
+            title(ui, crate::lang::pick("Platform notları", "Platform notes"));
             for note in items(&p["review"]) {
                 hint(ui, &format!("•  {}", text(note)));
             }
             ui.hyperlink_to(
-                "Dortania donanım kılavuzu",
+                crate::lang::pick("Dortania donanım kılavuzu", "Dortania hardware guide"),
                 "https://dortania.github.io/OpenCore-Install-Guide/macos-limits.html",
             );
         });
@@ -674,27 +770,91 @@ impl Wizard {
     fn prepare_ui(&mut self, ui: &mut Ui) {
         if self.worker.is_some() {
             card(ui, |ui| {
-                title(ui, "EFI hazırlanıyor");
+                title(ui, crate::lang::pick("EFI hazırlanıyor", "Preparing EFI"));
                 hint(ui, &self.status);
-                hint(ui, "İşlem tamamlanana kadar bu pencereyi açık tutun.");
+                hint(
+                    ui,
+                    crate::lang::pick(
+                        "İşlem tamamlanana kadar bu pencereyi açık tutun.",
+                        "Keep this window open until the operation finishes.",
+                    ),
+                );
             });
         }
         let p = &self.plan;
         let platform = &p["platform"];
-        title(ui, "EFI hazırlık planı");
+        title(ui, crate::lang::pick("EFI hazırlık planı", "EFI plan"));
         let (state, color) = label(field(&p["advice"]["status"]));
         ui.horizontal_wrapped(|ui| {
             pill(ui, state, color);
             hint(ui, field(&p["advice"]["reason"]));
         });
         card(ui, |ui| {
-            title(ui, "Çıktı konumu");
+            title(ui, crate::lang::pick("Önyükleme paketi", "Boot package"));
+            hint(
+                ui,
+                crate::lang::pick(
+                    "OpenCore ve açık kaynaklı EFI bileşenlerini hazırlar. DMG veya macOS indirilmez. Çevrimdışı kurulum için ayrı bir yükleyici gerekir.",
+                    "Prepares OpenCore and open-source EFI components. No DMG or macOS downloads. Offline installation requires a separate installer.",
+                ),
+            );
+            let old = (self.make_image, self.network_boot);
+            match crate::bundle::check(p) {
+                Ok(()) => controls::confirm(
+                    ui,
+                    &mut self.make_image,
+                    crate::lang::pick(
+                        "EFI ile birlikte doğrulanmış OpenCore.img oluştur",
+                        "Also create a verified OpenCore.img",
+                    ),
+                ),
+                Err(e) => {
+                    self.make_image = false;
+                    ui.colored_label(GOLD, e.to_string());
+                }
+            }
+            controls::confirm(
+                ui,
+                &mut self.network_boot,
+                crate::lang::pick(
+                    "UEFI üzerinden HTTPS ağ önyüklemesi (OpenNetworkBoot)",
+                    "UEFI HTTPS network boot (OpenNetworkBoot)",
+                ),
+            );
+            if old != (self.make_image, self.network_boot) {
+                self.approved = false;
+            }
+            if self.network_boot {
+                hint(
+                    ui,
+                    crate::lang::pick(
+                        "UEFI HTTPS desteği, güvenilen sertifika ve kablolu ağ gerekir. Adresi boş bırakırsanız önyükleme kaynağını DHCP sağlamalıdır. Adres EFI içinde saklanır. Gizli bilgi girmeyin.",
+                        "Requires UEFI HTTPS support, a trusted certificate and wired networking. Leave blank for a DHCP boot URL. The address is saved in EFI. Do not enter secrets.",
+                    ),
+                );
+                let width = ui.available_width();
+                if field_box(
+                    ui,
+                    &mut self.boot_url,
+                    "https://boot.example.org/…",
+                    Glyph::Version,
+                    width,
+                    false,
+                )
+                .changed()
+                {
+                    self.approved = false;
+                }
+            }
+        });
+        card(ui, |ui| {
+            title(ui, crate::lang::pick("Çıktı konumu", "Output location"));
             ui.horizontal(|ui| {
                 let bad = !self.folder.is_empty() && !Path::new(self.folder.trim()).is_absolute();
                 if field_box(
                     ui,
                     &mut self.folder,
-                    "Ana klasörün tam yolu",
+                    crate::lang::pick("Ana klasörün tam yolu", "Full path to parent folder"),
                     Glyph::Folder,
                     ui.available_width() - 143.,
                     bad,
@@ -704,7 +864,14 @@ impl Wizard {
                     self.approved = false;
                     self.error.clear();
                 }
-                if button(ui, "Klasör seç", Glyph::FolderPlus, false).clicked() {
+                if button(
+                    ui,
+                    crate::lang::pick("Klasör seç", "Choose folder"),
+                    Glyph::FolderPlus,
+                    false,
+                )
+                .clicked()
+                {
                     self.picker = Some(Picker::new(ui.ctx(), Mode::Folder, &self.folder));
                 }
             });
@@ -716,12 +883,18 @@ impl Wizard {
             }
             hint(
                 ui,
-                "Yeni bir klasör oluşturulur. USB biçimlendirilmez ve sistem EFI bölümü değiştirilmez.",
+                crate::lang::pick(
+                    "Yeni bir klasör oluşturulur. USB biçimlendirilmez ve sistem EFI bölümü değiştirilmez.",
+                    "Creates a new folder. Your USB drive and system EFI partition stay unchanged.",
+                ),
             );
             controls::confirm(
                 ui,
                 &mut self.approved,
-                "Taslağın önyükleme öncesi elle kontrol gerektirdiğini anladım.",
+                crate::lang::pick(
+                    "Taslağın önyükleme öncesi elle kontrol gerektirdiğini anladım.",
+                    "I understand that I must review the draft before booting.",
+                ),
             );
         });
         card(ui, |ui| {
@@ -731,25 +904,34 @@ impl Wizard {
                 "SMBIOS",
                 platform["smbios"]["model"]
                     .as_str()
-                    .unwrap_or("Elle yapılandırılmalı"),
+                    .unwrap_or(crate::lang::pick(
+                        "Elle yapılandırılmalı",
+                        "Configure manually",
+                    )),
             );
             ui.separator();
-            title(ui, "İndirilecek paketler");
+            title(
+                ui,
+                crate::lang::pick("İndirilecek paketler", "Packages to download"),
+            );
             for (name, entry) in p["packages"].as_object().into_iter().flatten() {
                 row(ui, name, text(&entry["version"]));
             }
             ui.separator();
-            title(ui, "ACPI tabloları");
+            title(ui, crate::lang::pick("ACPI tabloları", "ACPI tables"));
             if items(&platform["acpi"]).is_empty() {
-                hint(ui, "Otomatik SSDT eşleşmesi yok.");
+                hint(
+                    ui,
+                    crate::lang::pick("Otomatik SSDT eşleşmesi yok.", "No automatic SSDT match."),
+                );
             }
             for entry in items(&platform["acpi"]) {
                 row(
                     ui,
                     if entry["enabled"] == true {
-                        "Etkin"
+                        crate::lang::pick("Etkin", "Enabled")
                     } else {
-                        "Devre dışı"
+                        crate::lang::pick("Devre dışı", "Disabled")
                     },
                     text(&entry["file"]),
                 );
@@ -758,7 +940,10 @@ impl Wizard {
         });
         hint(
             ui,
-            "GitHub indirmeleri SHA-256 ile denetlenir. Üretilen config.plist kişisel kimlikler içerebilir. Dosyayı herkese açık paylaşmayın.",
+            crate::lang::pick(
+                "GitHub indirmeleri SHA-256 ile denetlenir. Üretilen config.plist kişisel kimlikler içerebilir. Dosyayı herkese açık paylaşmayın.",
+                "GitHub downloads are checked with SHA-256. Keep the generated config.plist private because it may contain personal identifiers.",
+            ),
         );
     }
 
@@ -780,12 +965,16 @@ impl Wizard {
                 }
                 if self.guide_save {
                     use std::io::Write;
-                    let dest = path.join("Kurulum-Rehberi.txt");
+                    let dest = path.join(crate::lang::pick(
+                        "Kurulum-Rehberi.txt",
+                        "Installation-Guide.txt",
+                    ));
                     match std::fs::File::create_new(&dest).and_then(|mut f| {
                         f.write_all(crate::guide::document(&self.plan, &self.done).as_bytes())
                     }) {
                         Ok(()) => {
-                            self.saved = "Rehber kaydedildi".into();
+                            self.saved =
+                                crate::lang::pick("Rehber kaydedildi", "Guide saved").into();
                             self.error.clear();
                         }
                         Err(e) => self.error = e.to_string(),
@@ -805,7 +994,7 @@ impl Wizard {
                     });
                 match result {
                     Ok(()) => {
-                        self.saved = "Rapor kaydedildi".into();
+                        self.saved = crate::lang::pick("Rapor kaydedildi", "Report saved").into();
                         self.error.clear();
                     }
                     Err(e) => self.error = e,
@@ -821,11 +1010,19 @@ impl Wizard {
         }
         if page == 4 && (self.version.is_empty() || Version::parse(&self.version).is_err()) {
             self.page = 2;
-            self.error = "EFI hazırlığı için geçerli bir macOS hedefi seçin.".into();
+            self.error = crate::lang::pick(
+                "EFI hazırlığı için geçerli bir macOS hedefi seçin.",
+                "Select a valid macOS target for EFI setup.",
+            )
+            .into();
             return;
         }
         if self.page == 2 && !self.version.is_empty() && Version::parse(&self.version).is_err() {
-            self.error = "Özel sürümü düzeltin veya alanı temizleyin.".into();
+            self.error = crate::lang::pick(
+                "Özel sürümü düzeltin veya alanı temizleyin.",
+                "Correct the custom version or clear the field.",
+            )
+            .into();
             return;
         }
         if page == 2 && self.step == 4 {
@@ -879,14 +1076,14 @@ impl Wizard {
         let heading = if let Some(os) = suggested {
             format!("macOS {}  {}", text(&os["name"]), best)
         } else if count > 0 {
-            "Kurulum engeli var".into()
+            crate::lang::pick("Kurulum engeli var", "Installation blocked").into()
         } else {
-            "Kontrol gerekiyor".into()
+            crate::lang::pick("Kontrol gerekiyor", "Review needed").into()
         };
         let tag = if suggested.is_some() {
-            "ÖNERİLEN SÜRÜM"
+            crate::lang::pick("ÖNERİLEN SÜRÜM", "RECOMMENDED VERSION")
         } else {
-            "UYUMLULUK RAPORU"
+            crate::lang::pick("UYUMLULUK RAPORU", "COMPATIBILITY REPORT")
         };
         p.text(
             r.min + vec2(26., 24.),
@@ -919,9 +1116,9 @@ impl Wizard {
             link.left_center() + vec2(14., 0.),
             egui::Align2::LEFT_CENTER,
             if count > 0 {
-                "Çözümleri incele"
+                crate::lang::pick("Çözümleri incele", "See fixes")
             } else {
-                "Uyumluluğu incele"
+                crate::lang::pick("Uyumluluğu incele", "Review compatibility")
             },
             bold(14.),
             MINT,
@@ -931,9 +1128,15 @@ impl Wizard {
         ui.add_space(4.);
         ui.columns(3, |cols| {
             for (i, (name, n, kind, color, page)) in [
-                ("PCI aygıtı", items(&self.hw["pci"]).len(), "CPU", MINT, 1),
                 (
-                    "Sürüm adayı",
+                    crate::lang::pick("PCI aygıtı", "PCI devices"),
+                    items(&self.hw["pci"]).len(),
+                    "CPU",
+                    MINT,
+                    1,
+                ),
+                (
+                    crate::lang::pick("Sürüm adayı", "Candidates"),
                     versions
                         .iter()
                         .filter(|v| matches!(field(&v["status"]), "candidate" | "conditional"))
@@ -943,7 +1146,7 @@ impl Wizard {
                     2,
                 ),
                 (
-                    "EFI paketi",
+                    crate::lang::pick("EFI paketi", "EFI packages"),
                     self.plan["packages"].as_object().map_or(0, |p| p.len()),
                     "SSD",
                     BLUE,
@@ -999,16 +1202,22 @@ impl Wizard {
         ui.add_space(5.);
         ui.columns(2, |cols| {
             card(&mut cols[0], |ui| {
-                title(ui, "Bu bilgisayar");
+                title(ui, crate::lang::pick("Bu bilgisayar", "This computer"));
                 ui.separator();
                 detail(
                     ui,
                     "CPU",
                     &text(&self.hw["cpu"]).replace("(R)", "").replace("(TM)", ""),
-                    "İşlemci",
+                    crate::lang::pick("İşlemci", "Processor"),
                     MINT,
                 );
-                detail(ui, "MB", text(&self.hw["board"]), "Anakart", BLUE);
+                detail(
+                    ui,
+                    "MB",
+                    text(&self.hw["board"]),
+                    crate::lang::pick("Anakart", "Motherboard"),
+                    BLUE,
+                );
                 for gpu in items(&self.plan["graphics"]).iter().take(2) {
                     detail(
                         ui,
@@ -1018,23 +1227,43 @@ impl Wizard {
                         label(field(&gpu["status"])).1,
                     );
                 }
-                if button(ui, "Tüm donanım", Glyph::Next, false).clicked() {
+                if button(
+                    ui,
+                    crate::lang::pick("Tüm donanım", "All hardware"),
+                    Glyph::Next,
+                    false,
+                )
+                .clicked()
+                {
                     next = Some(1);
                 }
             });
             card(&mut cols[1], |ui| {
-                title(ui, "Sıradaki adımlar");
+                title(ui, crate::lang::pick("Sıradaki adımlar", "Next steps"));
                 ui.separator();
                 for (i, (name, desc, page)) in [
-                    ("Hedef sürümü seçin", "9 macOS sürümünü karşılaştırın.", 2),
                     (
-                        "Engelleri kontrol edin",
-                        "Donanıma özel çözümleri okuyun.",
+                        crate::lang::pick("Hedef sürümü seçin", "Select a target"),
+                        crate::lang::pick(
+                            "9 macOS sürümünü karşılaştırın.",
+                            "Compare nine macOS versions.",
+                        ),
+                        2,
+                    ),
+                    (
+                        crate::lang::pick("Engelleri kontrol edin", "Check blockers"),
+                        crate::lang::pick(
+                            "Donanıma özel çözümleri okuyun.",
+                            "Review fixes for your hardware.",
+                        ),
                         3,
                     ),
                     (
-                        "Kurulum rehberini açın",
-                        "USB hazırlığından ilk açılışa kadar.",
+                        crate::lang::pick("Kurulum rehberini açın", "Open the installation guide"),
+                        crate::lang::pick(
+                            "USB hazırlığından ilk açılışa kadar.",
+                            "From USB setup to first boot.",
+                        ),
                         5,
                     ),
                 ]
@@ -1090,17 +1319,38 @@ impl Wizard {
         let bad = matches!(field(&self.plan["advice"]["status"]), "unknown" | "blocked");
         if bad {
             card(ui, |ui| {
-                pill(ui, "Önce uyumluluğu kontrol edin", RED);
+                pill(
+                    ui,
+                    crate::lang::pick("Önce uyumluluğu kontrol edin", "Check compatibility first"),
+                    RED,
+                );
                 ui.label(text(&self.plan["advice"]["reason"]));
-                if button(ui, "Çözüm önerileri", Glyph::Next, false).clicked() {
+                if button(
+                    ui,
+                    crate::lang::pick("Çözüm önerileri", "Suggested fixes"),
+                    Glyph::Next,
+                    false,
+                )
+                .clicked()
+                {
                     self.navigate(3);
                 }
             });
         }
         card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                title(ui, &format!("{n} / 7 adım tamamlandı"));
-                if button(ui, "Rehberi kaydet", Glyph::Save, false).clicked() {
+                title(
+                    ui,
+                    &crate::local_format!("{n} / 7 adım tamamlandı", "{n} / 7 steps complete"),
+                );
+                if button(
+                    ui,
+                    crate::lang::pick("Rehberi kaydet", "Save guide"),
+                    Glyph::Save,
+                    false,
+                )
+                .clicked()
+                {
                     self.guide_save = true;
                     let mut picker = Picker::new(ui.ctx(), Mode::Folder, &self.folder);
                     picker.guide = true;
@@ -1114,10 +1364,13 @@ impl Wizard {
             );
             hint(
                 ui,
-                "İşaretler bu oturumda tutulur. Yeniden başlatmadan önce kaydedin.",
+                crate::lang::pick(
+                    "İşaretler bu oturumda tutulur. Yeniden başlatmadan önce kaydedin.",
+                    "Progress is kept for this session. Save before restarting.",
+                ),
             );
         });
-        for (i, (head, body, url)) in crate::guide::STEPS.iter().enumerate() {
+        for (i, (head, body, url)) in crate::guide::steps().iter().enumerate() {
             card(ui, |ui| {
                 ui.horizontal(|ui| {
                     pill(
@@ -1133,7 +1386,7 @@ impl Wizard {
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if self.done[i] {
-                            pill(ui, "Tamam", GREEN);
+                            pill(ui, crate::lang::pick("Tamam", "Done"), GREEN);
                         }
                         if self.guide_step != i && button(ui, "", Glyph::Next, false).clicked() {
                             self.guide_step = i;
@@ -1157,18 +1410,39 @@ impl Wizard {
                         hint(
                             ui,
                             if cfg!(windows) {
-                                "Windows • Disk Yönetimi üzerinden USB’nin modelini ve kapasitesini doğrulayın."
+                                crate::lang::pick(
+                                    "Windows • Disk Yönetimi üzerinden USB’nin modelini ve kapasitesini doğrulayın.",
+                                    "Windows • Check the USB model and capacity in Disk Management.",
+                                )
                             } else {
-                                "Linux • Diskler uygulamasında USB’nin modelini ve kapasitesini doğrulayın."
+                                crate::lang::pick(
+                                    "Linux • Diskler uygulamasında USB’nin modelini ve kapasitesini doğrulayın.",
+                                    "Linux • Check the USB model and capacity in Disks.",
+                                )
                             },
                         );
                     }
                     if i == 4 {
-                        ui.monospace("USB/EFI/BOOT/BOOTx64.efi\nUSB/EFI/OC/config.plist\nUSB/com.apple.recovery.boot/");
+                        ui.monospace("USB/EFI/BOOT/BOOTx64.efi\nUSB/EFI/OC/config.plist\nUSB/EFI/OC/OpenCore.efi");
                     }
-                    ui.hyperlink_to("Dortania kılavuzunu aç", *url);
-                    controls::confirm(ui, &mut self.done[i], "Bu adımı tamamladım");
-                    if i < 6 && button(ui, "Sonraki adım", Glyph::Next, true).clicked() {
+                    ui.hyperlink_to(
+                        crate::lang::pick("Dortania kılavuzunu aç", "Open Dortania guide"),
+                        *url,
+                    );
+                    controls::confirm(
+                        ui,
+                        &mut self.done[i],
+                        crate::lang::pick("Bu adımı tamamladım", "I completed this step"),
+                    );
+                    if i < 6
+                        && button(
+                            ui,
+                            crate::lang::pick("Sonraki adım", "Next step"),
+                            Glyph::Next,
+                            true,
+                        )
+                        .clicked()
+                    {
                         self.guide_step += 1;
                     }
                 }
@@ -1177,6 +1451,7 @@ impl Wizard {
     }
     fn render(&mut self, ctx: &Context) {
         self.poll();
+        self.poll_updates(ctx);
         let busy = self.worker.is_some();
         let rail = if ctx.screen_rect().width() < 990. {
             185.
@@ -1199,16 +1474,20 @@ impl Wizard {
                         hint(ui, concat!("Installer  ", env!("CARGO_PKG_VERSION")));
                     });
                 });
-                ui.add_space(24.);
-                for (i, name) in PAGES.iter().enumerate() {
+                ui.add_space(if ui.max_rect().height() < 640. {
+                    8.
+                } else {
+                    24.
+                });
+                for (i, name) in pages().iter().enumerate() {
                     if i == 5 {
                         ui.separator();
                     }
                     let (r, res) = ui.allocate_exact_size(
                         vec2(
                             ui.available_width(),
-                            if ui.max_rect().height() < 640. {
-                                34.
+                            if ui.max_rect().height() < 690. {
+                                30.
                             } else {
                                 45.
                             },
@@ -1217,6 +1496,9 @@ impl Wizard {
                     );
                     let p = ui.painter();
                     let active = self.page == i;
+                    if i == 8 && self.settings.badge() {
+                        p.circle_filled(r.right_center() - vec2(9., 0.), 4., GREEN);
+                    }
                     if active || res.hovered() || res.has_focus() {
                         p.rect_filled(
                             r,
@@ -1241,6 +1523,7 @@ impl Wizard {
                             Glyph::Search,
                             Glyph::Save,
                             Glyph::Refresh,
+                            Glyph::Settings,
                         ][i],
                         color,
                     );
@@ -1269,9 +1552,18 @@ impl Wizard {
                         },
                     );
                     ui.separator();
-                    if !busy && button(ui, "Yeniden tara", Glyph::Refresh, false).clicked() {
+                    if !busy
+                        && button(
+                            ui,
+                            crate::lang::pick("Yeniden tara", "Scan again"),
+                            Glyph::Refresh,
+                            false,
+                        )
+                        .clicked()
+                    {
                         *self = Self {
                             logo: self.logo.take(),
+                            settings: std::mem::take(&mut self.settings),
                             ..Default::default()
                         };
                         let _ = self.advance(ctx);
@@ -1280,9 +1572,9 @@ impl Wizard {
             });
         egui::CentralPanel::default().frame(Frame::new().fill(BG).inner_margin(22)).show(ctx,|ui|{
             ui.horizontal(|ui|{
-                ui.label(RichText::new(PAGES[self.page]).font(bold(26.)));
+                ui.label(RichText::new(pages()[self.page]).font(bold(26.)));
                 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
-                    if self.step>0&&!busy&&(self.version.is_empty()||Version::parse(&self.version).is_ok())&&button(ui,"Raporu kaydet",Glyph::Save,false).clicked(){
+                    if self.step>0&&!busy&&(self.version.is_empty()||Version::parse(&self.version).is_ok())&&button(ui,crate::lang::pick("Raporu kaydet", "Save report"),Glyph::Save,false).clicked(){
                         self.picker=Some(Picker::new(ctx,Mode::Report,&self.folder));
                     }
                     if !self.version.is_empty()&&ui.available_width()>148.{pill(ui,&format!("macOS {}",self.version),MINT);}
@@ -1300,32 +1592,36 @@ impl Wizard {
                     2=>{
                         self.versions(ui);
                         hint(ui,field(&self.plan["advice"]["reason"]));
-                        if button(ui,"Uyumluluğu incele",Glyph::Next,true).clicked(){self.navigate(3);}
+                        if button(ui,crate::lang::pick("Uyumluluğu incele", "Review compatibility"),Glyph::Next,true).clicked(){self.navigate(3);}
                     }
                     3=>{
-                        if button(ui,if self.version.is_empty(){"Hedef sürüm seç"}else{"EFI hazırlığına geç"},Glyph::Next,true).clicked(){self.navigate(if self.version.is_empty(){2}else{4});}
+                        if button(ui,if self.version.is_empty(){crate::lang::pick("Hedef sürüm seç", "Select target")}else{crate::lang::pick("EFI hazırlığına geç", "Continue to EFI setup")},Glyph::Next,true).clicked(){self.navigate(if self.version.is_empty(){2}else{4});}
                         self.review(ui)
                     }
                     4 if self.step==4=>{
                         card(ui,|ui|{
-                            title(ui,"EFI taslağı doğrulandı");
+                            if self.output.join("OpenCore.img").is_file(){
+                                title(ui,crate::lang::pick("EFI ve OpenCore.img doğrulandı", "EFI and OpenCore.img verified"));
+                            }else{title(ui,crate::lang::pick("EFI taslağı doğrulandı", "EFI draft validated"));}
+                            hint(ui,crate::lang::pick("macOS dahil değildir. USB’ye yazmak için USB hazırla adımını açın.","macOS is not included. Open Prepare USB to write to a drive."));
                             hint(ui,&self.output.display().to_string());
-                            ui.label("Kurulum-Rehberi.txt dosyasını açın. Önyükleme öncesinde kalan kontrolleri tamamlayın.");
-                            if button(ui,"Klasörü aç",Glyph::Folder,false).clicked(){
+                            ui.label(crate::lang::pick("Kurulum-Rehberi.txt dosyasını açın. Önyükleme öncesinde kalan kontrolleri tamamlayın.", "Open Installation-Guide.txt. Complete the remaining checks before booting."));
+                            if button(ui,crate::lang::pick("Klasörü aç", "Open folder"),Glyph::Folder,false).clicked(){
                                 let cmd=if cfg!(windows){"explorer.exe"}else{"xdg-open"};
                                 if let Err(e)=crate::command(cmd).arg(&self.output).spawn(){self.error=e.to_string();}
                             }
-                            if button(ui,"Recovery ve USB",Glyph::Save,true).clicked(){self.navigate(6);}
-                            if button(ui,"Kurulum rehberi",Glyph::Next,false).clicked(){self.navigate(5);}
+                            if button(ui,crate::lang::pick("USB hazırla", "Prepare USB"),Glyph::Save,true).clicked(){self.navigate(6);}
+                            if button(ui,crate::lang::pick("Kurulum rehberi", "Installation guide"),Glyph::Next,false).clicked(){self.navigate(5);}
                         });
                     }
                     4=>{
                         self.prepare_ui(ui);
                         let ready=self.approved&&destination(&self.folder).is_ok();
-                        if ui.add_enabled_ui(ready,|ui|button(ui,"EFI taslağı oluştur",Glyph::Next,true)).inner.clicked()&&let Err(e)=self.advance(ctx){self.error=e.to_string();}
+                        let action=if self.make_image{crate::lang::pick("Önyükleme paketi oluştur","Create boot package")}else{crate::lang::pick("EFI taslağı oluştur", "Create EFI draft")};
+                        if ui.add_enabled_ui(ready,|ui|button(ui,action,Glyph::Next,true)).inner.clicked()&&let Err(e)=self.advance(ctx){self.error=e.to_string();}
                     }
                     6=>self.media_ui(ui),
-                    7=>self.maintenance_ui(ui),
+                    7=>self.maintenance_ui(ui),8=>self.settings_ui(ui),
                     _=>self.guide(ui)
                 });
             });
@@ -1456,18 +1752,22 @@ mod tests {
         let mut app = scanned();
         app.version = "13.0".into();
         app.advance(&ctx).unwrap();
-        for size in [vec2(850., 560.), vec2(1200., 820.)] {
-            for page in 0..PAGES.len() {
-                app.page = page;
-                let step = 1;
-                app.step = step;
-                let input = egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
-                    ..Default::default()
-                };
-                let output = ctx.run(input, |ctx| app.render(ctx));
-                assert!(!output.shapes.is_empty());
-                assert_eq!(app.step, step);
+        for english in [false, true] {
+            crate::lang::set(english);
+            app.load_scan(app.hw.clone()).unwrap();
+            for size in [vec2(850., 560.), vec2(1200., 820.)] {
+                for page in 0..pages().len() {
+                    app.page = page;
+                    let step = 1;
+                    app.step = step;
+                    let input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                        ..Default::default()
+                    };
+                    let output = ctx.run(input, |ctx| app.render(ctx));
+                    assert!(!output.shapes.is_empty());
+                    assert_eq!(app.step, step);
+                }
             }
         }
     }

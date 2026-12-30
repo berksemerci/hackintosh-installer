@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #[cfg(any(test, target_os = "linux"))]
 use crate::Value;
-use crate::{Result, fs, recovery};
+use crate::{Result, fs, package};
 use fatfs::{FatType, FileSystem, FormatVolumeOptions, FsOptions};
 use fscommon::{BufStream, StreamSlice};
 use sha2::{Digest, Sha256};
@@ -16,19 +16,34 @@ pub mod format;
 
 fn collect(src: &Path, prefix: &str, out: &mut Files) -> Result<()> {
     if fs::symlink_metadata(src)?.is_symlink() {
-        return Err("EFI içinde bağlantı kullanılamaz".into());
+        return Err(crate::lang::pick(
+            "EFI içinde bağlantı kullanılamaz",
+            "Links are not allowed in EFI",
+        )
+        .into());
     }
     for entry in fs::read_dir(src)? {
         let e = entry?;
         let name = e
             .file_name()
             .into_string()
-            .map_err(|_| "Dosya adı UTF-8 değil")?;
+            .map_err(|_| crate::lang::pick("Dosya adı UTF-8 değil", "Filename is not UTF-8"))?;
+        if name.to_ascii_lowercase().ends_with(".dmg")
+            || name.to_ascii_lowercase().ends_with(".chunklist")
+        {
+            return Err(crate::lang::pick(
+                "Disk görüntüleri EFI paketine alınamaz.",
+                "Disk images are not allowed in EFI packages.",
+            )
+            .into());
+        }
         if name.starts_with('.') {
             continue;
         }
         if name.contains(['\\', ':', '*', '?', '"', '<', '>', '|']) || name.ends_with([' ', '.']) {
-            return Err("FAT32 için geçersiz ad".into());
+            return Err(
+                crate::lang::pick("FAT32 için geçersiz ad", "Invalid FAT32 filename").into(),
+            );
         }
         let rel = format!("{prefix}/{name}");
         let t = e.file_type()?;
@@ -37,7 +52,11 @@ fn collect(src: &Path, prefix: &str, out: &mut Files) -> Result<()> {
         } else if t.is_file() {
             out.push((rel, e.path()));
         } else {
-            return Err("Yalnız normal dosyalar kullanılabilir".into());
+            return Err(crate::lang::pick(
+                "Yalnız normal dosyalar kullanılabilir",
+                "Only regular files are allowed",
+            )
+            .into());
         }
     }
     Ok(())
@@ -54,21 +73,18 @@ fn manifest(root: &Path) -> Result<Files> {
         "EFI/OC/Drivers/OpenHfsPlus.efi",
     ] {
         if !files.iter().any(|f| f.0 == path) {
-            return Err(format!("Eksik: {path}").into());
+            return Err(crate::local_format!("Eksik: {path}", "Missing: {path}").into());
         }
-    }
-    let dir = root.join(recovery::DIR);
-    if fs::symlink_metadata(&dir)?.is_symlink() {
-        return Err("Recovery dizini bağlantı olamaz".into());
-    }
-    for file in recovery::FILES {
-        files.push((format!("{}/{file}", recovery::DIR), dir.join(file)));
     }
     let mut names = std::collections::HashSet::new();
     for (name, path) in &files {
         let meta = fs::symlink_metadata(path)?;
         if !meta.is_file() || meta.len() > u32::MAX as u64 || !names.insert(name.to_lowercase()) {
-            return Err(format!("Geçersiz veya yinelenen dosya: {name}").into());
+            return Err(crate::local_format!(
+                "Geçersiz veya yinelenen dosya: {name}",
+                "Invalid or duplicate file: {name}"
+            )
+            .into());
         }
     }
     Ok(files)
@@ -88,7 +104,12 @@ fn digest(mut reader: impl Read) -> Result<[u8; 32]> {
 }
 pub(crate) fn verify(path: &Path, reader: impl Read) -> Result<()> {
     if digest(fs::File::open(path)?)? != digest(reader)? {
-        return Err(format!("Yazma doğrulanamadı: {}", path.display()).into());
+        return Err(crate::local_format!(
+            "Yazma doğrulanamadı: {}",
+            "Write verification failed: {}",
+            path.display()
+        )
+        .into());
     }
     Ok(())
 }
@@ -99,14 +120,20 @@ fn image(files: &Files, dest: &Path, size: u64) -> Result<()> {
         .is_some_and(|e| e.eq_ignore_ascii_case("img"))
         || dest.try_exists()?
     {
-        return Err("Yeni bir .img dosyası seçin.".into());
+        return Err(
+            crate::lang::pick("Yeni bir .img dosyası seçin.", "Choose a new .img file.").into(),
+        );
     }
     let dir = dest
         .parent()
         .filter(|d| !d.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     if fs2::available_space(dir)? < size {
-        return Err("Görüntü için yeterli boş alan yok.".into());
+        return Err(crate::lang::pick(
+            "Görüntü için yeterli boş alan yok.",
+            "Not enough space for the image.",
+        )
+        .into());
     }
     let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
     let file = tmp.as_file_mut();
@@ -152,7 +179,7 @@ fn image(files: &Files, dest: &Path, size: u64) -> Result<()> {
         FsOptions::new(),
     )?;
     if check.fat_type() != FatType::Fat32 {
-        return Err("FAT32 doğrulanamadı".into());
+        return Err(crate::lang::pick("FAT32 doğrulanamadı", "FAT32 verification failed").into());
     }
     for (name, src) in files {
         verify(src, check.root_dir().open_file(name)?)?;
@@ -172,7 +199,9 @@ Get-Disk | Where-Object { $_.BusType -eq 'USB' -and !$_.IsSystem -and !$_.IsBoot
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()?;
     if !o.status.success() {
-        return Err("USB birimleri okunamadı".into());
+        return Err(
+            crate::lang::pick("USB birimleri okunamadı", "Could not read USB volumes").into(),
+        );
     }
     Ok(String::from_utf8(o.stdout)?
         .lines()
@@ -217,7 +246,9 @@ pub fn drives() -> Result<Vec<PathBuf>> {
         .args(["-J", "-o", "NAME,TYPE,TRAN,FSTYPE,FSVER,MOUNTPOINT,RO"])
         .output()?;
     if !o.status.success() {
-        return Err("lsblk ile USB taranamadı".into());
+        return Err(
+            crate::lang::pick("lsblk ile USB taranamadı", "USB scan with lsblk failed").into(),
+        );
     }
     Ok(linux_drives(&serde_json::from_slice(&o.stdout)?))
 }
@@ -225,23 +256,28 @@ pub fn drives() -> Result<Vec<PathBuf>> {
 fn copy_volume(files: &Files, dest: &Path) -> Result<()> {
     for entry in fs::read_dir(dest)? {
         let name = entry?.file_name().to_string_lossy().to_ascii_lowercase();
-        if name == "efi" || name == recovery::DIR {
-            return Err("Mevcut EFI veya Recovery klasörü korunuyor. Boş bir USB seçin.".into());
+        if name == "efi" {
+            return Err(crate::lang::pick(
+                "Mevcut EFI klasörü korunuyor. Boş bir USB seçin.",
+                "Existing EFI folder protected. Select an empty USB.",
+            )
+            .into());
         }
     }
     let temp = tempfile::tempdir_in(dest)?;
     for (name, src) in files {
         let dst = temp.path().join(name);
-        fs::create_dir_all(dst.parent().ok_or("Klasör")?)?;
+        fs::create_dir_all(dst.parent().ok_or(crate::lang::pick("Klasör", "Folder"))?)?;
         let mut f = fs::File::create_new(&dst)?;
         io::copy(&mut fs::File::open(src)?, &mut f)?;
         f.sync_all()?;
         drop(f);
         verify(src, fs::File::open(dst)?)?;
     }
-    for name in [recovery::DIR, "EFI"] {
+    {
+        let name = "EFI";
         if dest.join(name).try_exists()? {
-            return Err("Hedef değişti".into());
+            return Err(crate::lang::pick("Hedef değişti", "Target changed").into());
         }
         fs::rename(temp.path().join(name), dest.join(name))?;
     }
@@ -250,9 +286,8 @@ fn copy_volume(files: &Files, dest: &Path) -> Result<()> {
 
 fn validated(root: &Path) -> Result<(Files, u64)> {
     let files = manifest(root)?;
-    let oc = recovery::archive(root)?;
-    crate::config::validate(&oc, &root.join("EFI/OC/config.plist"), None)?;
-    recovery::run(root, &oc, false)?;
+    let oc = package::archive(root)?;
+    crate::efi::validate(&root.join("EFI"), &oc)?;
     let mut needed = 64 * MIB;
     for (_, src) in &files {
         needed += fs::metadata(src)?.len();
@@ -261,19 +296,29 @@ fn validated(root: &Path) -> Result<(Files, u64)> {
 }
 
 pub fn build(root: &Path, dest: &Path, usb: bool, progress: impl Fn(&str)) -> Result<()> {
-    progress("EFI ve Recovery doğrulanıyor…");
+    progress(crate::lang::pick(
+        "EFI ve etkin bileşenler doğrulanıyor…",
+        "Verifying EFI and enabled components…",
+    ));
     let (files, needed) = validated(root)?;
-    progress("Dosyalar yazılıyor ve SHA-256 ile karşılaştırılıyor…");
+    progress(crate::lang::pick(
+        "Dosyalar yazılıyor ve SHA-256 ile karşılaştırılıyor…",
+        "Writing files and comparing SHA-256 hashes…",
+    ));
     if usb {
         if !drives()?.contains(&dest.to_owned()) {
-            return Err("Bağlı bir FAT32 USB bölümünün kökünü seçin.".into());
+            return Err(crate::lang::pick(
+                "Bağlı bir FAT32 USB bölümünün kökünü seçin.",
+                "Choose the root of a mounted FAT32 USB partition.",
+            )
+            .into());
         }
         if fs2::available_space(dest)? < needed {
-            return Err("USB alanı yetersiz".into());
+            return Err(crate::lang::pick("USB alanı yetersiz", "Insufficient USB space").into());
         }
         copy_volume(&files, dest)
     } else {
-        let size = needed.div_ceil(256 * MIB).max(4) * 256 * MIB;
+        let size = needed.div_ceil(128 * MIB) * 128 * MIB;
         image(&files, dest, size)
     }
 }
@@ -296,7 +341,7 @@ mod tests {
         fs::write(&src, b"test content")?;
         let files = vec![
             ("EFI/BOOT/BOOTx64.efi".into(), src.clone()),
-            ("com.apple.recovery.boot/BaseSystem.chunklist".into(), src),
+            ("EFI/OC/OpenCore.efi".into(), src),
         ];
         let img = base.join("test.img");
         image(&files, &img, 128 * MIB)?;

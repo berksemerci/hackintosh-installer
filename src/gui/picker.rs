@@ -62,7 +62,9 @@ fn report_path(dir: &Path, name: &str) -> Result<PathBuf> {
         || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
         || name.ends_with('.')
     {
-        return Err("Yalnızca bir dosya adı girin.".into());
+        return Err(
+            crate::lang::pick("Yalnızca bir dosya adı girin.", "Enter a filename only.").into(),
+        );
     }
     let path = dir.join(if name.to_ascii_lowercase().ends_with(".json") {
         name.to_owned()
@@ -70,7 +72,11 @@ fn report_path(dir: &Path, name: &str) -> Result<PathBuf> {
         format!("{name}.json")
     });
     if path.try_exists()? {
-        return Err("Bu dosya zaten var. Farklı bir ad seçin.".into());
+        return Err(crate::lang::pick(
+            "Bu dosya zaten var. Farklı bir ad seçin.",
+            "This file already exists. Choose a different name.",
+        )
+        .into());
     }
     Ok(path)
 }
@@ -78,11 +84,15 @@ impl Picker {
     pub(super) fn new(ctx: &Context, mode: Mode, folder: &str) -> Self {
         let home =
             std::env::home_dir().unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-        let mut places = vec![("Ana dizin".to_string(), home.clone(), Glyph::Home)];
+        let mut places = vec![(
+            crate::lang::pick("Ana dizin", "Home").to_string(),
+            home.clone(),
+            Glyph::Home,
+        )];
         for (path, label) in [
-            ("Desktop", "Masaüstü"),
-            ("Downloads", "İndirilenler"),
-            ("Documents", "Belgeler"),
+            ("Desktop", crate::lang::pick("Masaüstü", "Desktop")),
+            ("Downloads", crate::lang::pick("İndirilenler", "Downloads")),
+            ("Documents", crate::lang::pick("Belgeler", "Documents")),
         ] {
             let dir = home.join(path);
             if dir.is_dir() {
@@ -90,17 +100,29 @@ impl Picker {
             }
         }
         if let Ok(dir) = std::env::current_dir() {
-            places.push(("Çalışma dizini".into(), dir, Glyph::Folder));
+            places.push((
+                crate::lang::pick("Çalışma dizini", "Working directory").into(),
+                dir,
+                Glyph::Folder,
+            ));
         }
         #[cfg(windows)]
         for ch in 'C'..='Z' {
             let dir = PathBuf::from(format!("{ch}:\\"));
             if dir.is_dir() {
-                places.push((format!("Disk {ch}"), dir, Glyph::Disk));
+                places.push((
+                    crate::local_format!("Disk {ch}", "Drive {ch}"),
+                    dir,
+                    Glyph::Disk,
+                ));
             }
         }
         #[cfg(unix)]
-        places.push(("Dosya sistemi".into(), "/".into(), Glyph::Disk));
+        places.push((
+            crate::lang::pick("Dosya sistemi", "File system").into(),
+            "/".into(),
+            Glyph::Disk,
+        ));
         let mut picker = Self {
             guide: false,
             media: false,
@@ -108,7 +130,7 @@ impl Picker {
             dir: PathBuf::new(),
             address: String::new(),
             search: String::new(),
-            filename: "donanim-raporu.json".into(),
+            filename: crate::lang::pick("donanim-raporu.json", "hardware-report.json").into(),
             places,
             entries: vec![],
             error: String::new(),
@@ -127,7 +149,8 @@ impl Picker {
     }
     fn go(&mut self, ctx: &Context, dir: PathBuf) {
         if !dir.is_absolute() {
-            self.error = "Tam klasör yolunu girin.".into();
+            self.error =
+                crate::lang::pick("Tam klasör yolunu girin.", "Enter the full folder path.").into();
             return;
         }
         self.error.clear();
@@ -172,20 +195,26 @@ impl Picker {
                     title(
                         ui,
                         if report {
-                            "Donanım raporunu kaydet"
+                            crate::lang::pick("Donanım raporunu kaydet", "Save hardware report")
                         } else {
                             if self.media {
-                                "EFI taslağını seçin"
+                                crate::lang::pick("EFI taslağını seçin", "Select EFI draft")
                             } else if self.guide {
-                                "Rehberin kaydedileceği klasör"
+                                crate::lang::pick(
+                                    "Rehberin kaydedileceği klasör",
+                                    "Save guide to folder",
+                                )
                             } else {
-                                "EFI için ana klasör seçin"
+                                crate::lang::pick(
+                                    "EFI için ana klasör seçin",
+                                    "Select parent folder for EFI",
+                                )
                             }
                         },
                     );
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if button(ui, "", Glyph::Close, false)
-                            .on_hover_text("Kapat")
+                            .on_hover_text(crate::lang::pick("Kapat", "Close"))
                             .clicked()
                         {
                             answer = Some(Choice::Cancel);
@@ -194,7 +223,7 @@ impl Picker {
                 });
                 ui.horizontal(|ui| {
                     if button(ui, "", Glyph::Up, false)
-                        .on_hover_text("Üst dizin")
+                        .on_hover_text(crate::lang::pick("Üst dizin", "Parent folder"))
                         .clicked()
                     {
                         next = self.dir.parent().map(Path::to_owned);
@@ -203,12 +232,12 @@ impl Picker {
                     let addr = field_box(
                         ui,
                         &mut self.address,
-                        "Klasör yolu",
+                        crate::lang::pick("Klasör yolu", "Folder path"),
                         Glyph::Folder,
                         w,
                         false,
                     );
-                    if button(ui, "Git", Glyph::Next, false).clicked()
+                    if button(ui, crate::lang::pick("Git", "Go"), Glyph::Next, false).clicked()
                         || (addr.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
                     {
                         next = Some(PathBuf::from(self.address.trim()));
@@ -218,7 +247,7 @@ impl Picker {
                     .clamp(150., 345.);
                 ui.horizontal_top(|ui| {
                     ui.allocate_ui_with_layout(vec2(154., h), Layout::top_down(Align::Min), |ui| {
-                        hint(ui, "Hızlı erişim");
+                        hint(ui, crate::lang::pick("Hızlı erişim", "Quick access"));
                         egui::ScrollArea::vertical()
                             .id_salt("places")
                             .max_height(h - 31.)
@@ -238,7 +267,7 @@ impl Picker {
                         field_box(
                             ui,
                             &mut self.search,
-                            "Bu klasörde ara",
+                            crate::lang::pick("Bu klasörde ara", "Search this folder"),
                             Glyph::Search,
                             ui.available_width(),
                             false,
@@ -252,7 +281,10 @@ impl Picker {
                         if self.pending.is_some() {
                             ui.spinner();
                         } else if rows.is_empty() {
-                            hint(ui, "Gösterilecek öğe yok.");
+                            hint(
+                                ui,
+                                crate::lang::pick("Gösterilecek öğe yok.", "Nothing to display."),
+                            );
                         }
                         egui::ScrollArea::vertical()
                             .id_salt(("entries", &self.dir, &self.search))
@@ -284,11 +316,11 @@ impl Picker {
                 ui.separator();
                 if report {
                     ui.horizontal(|ui| {
-                        hint(ui, "Dosya adı");
+                        hint(ui, crate::lang::pick("Dosya adı", "File name"));
                         field_box(
                             ui,
                             &mut self.filename,
-                            "Rapor adı",
+                            crate::lang::pick("Rapor adı", "Report name"),
                             Glyph::Save,
                             ui.available_width(),
                             false,
@@ -299,7 +331,14 @@ impl Picker {
                     ui.colored_label(RED, &self.error);
                 }
                 ui.horizontal(|ui| {
-                    if button(ui, "Vazgeç", Glyph::Back, false).clicked() {
+                    if button(
+                        ui,
+                        crate::lang::pick("Vazgeç", "Cancel"),
+                        Glyph::Back,
+                        false,
+                    )
+                    .clicked()
+                    {
                         answer = Some(Choice::Cancel);
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -307,9 +346,9 @@ impl Picker {
                             if button(
                                 ui,
                                 if report {
-                                    "Raporu kaydet"
+                                    crate::lang::pick("Raporu kaydet", "Save report")
                                 } else {
-                                    "Bu klasörü seç"
+                                    crate::lang::pick("Bu klasörü seç", "Select folder")
                                 },
                                 if report { Glyph::Save } else { Glyph::Check },
                                 true,
@@ -318,7 +357,11 @@ impl Picker {
                             {
                                 let path = PathBuf::from(self.address.trim());
                                 if !path.is_absolute() || !path.is_dir() {
-                                    self.error = "Geçerli bir klasör seçin.".into();
+                                    self.error = crate::lang::pick(
+                                        "Geçerli bir klasör seçin.",
+                                        "Choose a valid folder.",
+                                    )
+                                    .into();
                                 } else if report {
                                     match report_path(&path, &self.filename) {
                                         Ok(file) => answer = Some(Choice::Picked(self.mode, file)),

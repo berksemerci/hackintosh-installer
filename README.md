@@ -14,17 +14,17 @@
 
 <p align="center">
   Hackintosh Installer is a Rust desktop app and command-line tool for Windows and Linux.<br>
-  Check which macOS versions fit your hardware, prepare an OpenCore EFI and Recovery USB,<br>
+  Check macOS compatibility, prepare an OpenCore USB from open-source components,<br>
   and maintain your boot files after installation.
 </p>
 
-![Hardware overview with a macOS Sequoia recommendation for a sample Z390 desktop](docs/wizard.png)
+![Hardware overview with a macOS Sequoia recommendation for a sample Z390 desktop](docs/en/wizard.png)
 
 [Quick start](#quick-start) · [Screenshots](#screenshots) · [USB preparation](#usb-preparation) · [EFI maintenance](#efi-maintenance) · [Command line](#command-line) · [Türkçe](README.tr.md)
 
 ## Quick start
 
-### Download v0.9.0
+### Download v0.9.0 (stable)
 
 Download the archive and matching checksum for your platform. See the [release notes](https://github.com/berksemerci/hackintosh-installer/releases/tag/v0.9.0) for verification commands and changes in this version.
 
@@ -33,11 +33,18 @@ Download the archive and matching checksum for your platform. See the [release n
 | Windows x86-64 | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip.sha256) | Double-click `hackintosh-installer.exe`. |
 | Linux x86-64 | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz.sha256) | Run `./hackintosh-installer gui` in the application folder. |
 
-The portable builds require `curl` for downloads and Python 3.8 or later for Apple Recovery. They include the application and license files. The app downloads OpenCore and selected packages when you prepare a draft.
+The v0.9.0 archives are historical builds. For EFI-only media, language settings and native installers, use the v1.0 main build below.
+
+### Install v1.0 from the main branch
+
+Download a [successful main build](https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml?query=branch%3Amain) and extract the GitHub artifact. Verify the SHA-256 checksum for the file you choose.
+
+- **Windows** — Run the per-user `-setup.exe` installer or extract the portable ZIP. Setup creates a Start menu shortcut and an uninstaller.
+- **Debian and Ubuntu x86-64** — Run `sudo apt install ./hackintosh-installer-1.0.0-linux-x86_64.deb` in the extracted folder. Upgrade system installations with a new DEB. Other compatible Linux systems can use the portable TAR.GZ.
 
 ### Build from source
 
-Use a Windows or Linux **x86-64** computer with stable Rust, Cargo and `curl` on your PATH. Windows uses PowerShell and CIM. Linux uses procfs, sysfs and `lsblk`. Recovery downloads also require Python 3.8 or later.
+Use a Windows or Linux **x86-64** computer with stable Rust, Cargo and `curl` on your PATH. Windows uses PowerShell and CIM. Linux uses procfs, sysfs and `lsblk`.
 
 ```sh
 git clone https://github.com/berksemerci/hackintosh-installer.git
@@ -46,35 +53,54 @@ cargo build --release --locked
 cargo run --release --locked -- gui
 ```
 
-After building, launch `target\release\hackintosh-installer.exe` on Windows or `./target/release/hackintosh-installer` on Linux. The Windows GUI starts without a console window. The current interface and generated installation guide are in Turkish.
+After building, launch `target\release\hackintosh-installer.exe` on Windows or `./target/release/hackintosh-installer` on Linux. The Windows GUI starts without a console window. The app starts in Turkish. Select **Ayarlar → English** to switch languages.
 
-1. **Review the scan** under *Donanım*. Check the detected CPU, motherboard, GPU, network adapters and storage against the machine you plan to use.
-2. **Choose a target** under *macOS seçimi*. The app compares nine reference versions from High Sierra through Tahoe. Open *Uyumluluk* to see why a version was recommended or ruled out.
-3. **Prepare a draft** under *EFI hazırlığı*. Review the SMBIOS profile, ACPI tables and package versions, then choose a new output folder.
-4. **Check the result** in `draft/`. Review `report.json`, `ocvalidate.log` and `EFI/OC/config.plist`. Use the seven-step *Kurulum rehberi* checklist before preparing a USB drive.
+1. **Review the scan** under *Hardware*. Check the detected CPU, motherboard, GPU, network adapters and storage against the machine you plan to use.
+2. **Choose a target** under *macOS version*. The app compares nine reference versions from High Sierra through Tahoe. Open *Compatibility* to see why a version was recommended or ruled out.
+3. **Prepare a draft** under *EFI setup*. Review the SMBIOS profile, ACPI tables and package versions, then choose a new output folder.
+4. **Check the result** in `draft/`. Review `report.json`, `ocvalidate.log` and `EFI/OC/config.plist`. Use the seven-step *Installation guide* checklist before preparing a USB drive.
 
 > [!IMPORTANT]
 > A successful `ocvalidate` check confirms that the configuration passes OpenCore’s rules. It cannot verify a physical boot. Check firmware settings, ACPI paths, USB mapping, graphics acceleration and any required CPU patches. Keep a working boot USB and a separate backup of your EFI.
 
+## Language and app updates
+
+The **v1.0 source build** supports English and Turkish. The v0.9.0 download above predates these features. Build from source or download a successful [main build](https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml?query=branch%3Amain) to try them.
+
+![Language and application update preferences](docs/en/settings.png)
+
+- Choose **Settings → Language** to switch the interface, hardware recommendations and newly generated guides immediately. Use `hackintosh-installer --lang en scan` or `--lang tr scan` to override the saved language for one run.
+- The GUI checks the latest stable GitHub release at startup by default. Turn this off in Settings or use **Check now** for a manual check. The check contacts GitHub without sending a hardware report.
+- Automatic installation is **off by default**. Enable it to download newer stable builds when the app is idle. The updater checks GitHub asset digests and the matching SHA-256 file before replacing the executable. The application directory must be writable. Close and reopen the app to run the new version.
+- Application updates leave your EFI, kexts and configuration files alone. Use **EFI maintenance** to update boot components separately.
+
+Preferences are stored in `%APPDATA%\hackintosh-installer\settings.json` on Windows and `$XDG_CONFIG_HOME/hackintosh-installer/settings.json` on Linux (default `~/.config/hackintosh-installer/settings.json`).
+
 ## Screenshots
 
-These v0.9 screens use a sample Intel Core i7-9700K, Z390 and Radeon RX 6600 configuration. Select any image for the full-size view.
+These v1.0 screens use a sample Intel Core i7-9700K, Z390 and Radeon RX 6600 configuration. Select any image for the full-size view.
 
 | Hardware inventory | macOS version comparison |
 | :---: | :---: |
-| [![Hardware inventory with PCI devices and storage firmware](docs/hardware.png)](docs/hardware.png) | [![Recommended, conditional and blocked macOS versions](docs/versions.png)](docs/versions.png) |
+| [![Hardware inventory with PCI devices and storage firmware](docs/en/hardware.png)](docs/en/hardware.png) | [![Recommended, conditional and blocked macOS versions](docs/en/versions.png)](docs/en/versions.png) |
 | **Compatibility findings** | **EFI preparation plan** |
-| [![Storage warnings and network driver recommendations](docs/compatibility.png)](docs/compatibility.png) | [![Selected SMBIOS, packages and ACPI tables](docs/efi-plan.png)](docs/efi-plan.png) |
+| [![Storage warnings and network driver recommendations](docs/en/compatibility.png)](docs/en/compatibility.png) | [![Selected SMBIOS, packages and ACPI tables](docs/en/efi-plan.png)](docs/en/efi-plan.png) |
 | **Installation checklist** | **Post-install EFI transfer** |
-| [![Seven-step installation guide](docs/guide.png)](docs/guide.png) | [![Example USB source and EFI system partition before confirmation](docs/maintenance.png)](docs/maintenance.png) |
+| [![Seven-step installation guide](docs/en/guide.png)](docs/en/guide.png) | [![Example USB source and EFI system partition before confirmation](docs/en/maintenance.png)](docs/en/maintenance.png) |
 
 ## USB preparation
 
-In *Recovery / USB*, select the draft folder containing `report.json`. Allow at least 2 GiB of free space for the download. The bundled workflow uses OpenCore’s `macrecovery` utility to request recovery files from Apple. Apple determines the available build. The resulting USB requires internet access during installation.
+Under **EFI setup**, choose a macOS target and a new output folder. For a matching hardware profile, enable **Also create a verified OpenCore.img** to build and verify an MBR/FAT32 boot image. If the profile is blocked or needs manual changes, prepare and review the EFI draft first.
+
+**The v1.0 app never downloads macOS or a DMG.** Offline installation requires a separate installer you already have. The USB does not install macOS by itself.
+
+For [OpenNetworkBoot](https://dortania.github.io/docs/release/Configuration.html#opennetworkboot), enable **UEFI HTTPS network boot**. Supply an HTTPS boot URL from a trusted server or leave the field blank for a DHCP-provided boot URL. The address is stored in the EFI configuration. Never enter credentials. Firmware must support HTTPS boot, the network adapter and the server certificate. OpenCore can load an image and matching chunklist at boot from a configured source. It does not discover Apple download URLs automatically.
+
+Under **Boot USB**, select the folder containing `report.json` and the reviewed EFI. Choose one of these methods.
 
 | Method | What happens |
 | --- | --- |
-| Copy to a mounted FAT32 USB | Adds `EFI` and `com.apple.recovery.boot`. Stops if either directory already exists. |
+| Copy to a mounted FAT32 USB | Adds only `EFI`. Stops if an EFI directory already exists. Other folders stay in place. |
 | Create a disk image | Creates a new MBR/FAT32 `.img` file without writing to a physical drive. |
 | Partition and format a USB | Replaces the partition layout on the selected drive after a device-specific confirmation. |
 
@@ -83,11 +109,11 @@ In *Recovery / USB*, select the draft folder containing `report.json`. Allow at 
 
 Automatic formatting supports USB devices with a readable serial number, 512-byte logical sectors and a capacity of 1 GiB to 2 TiB. Windows requires administrator privileges and creates an active FAT32 partition of up to 30 GiB. On Linux, unmount all partitions on the removable device and grant write access to the device. Linux writes a verified image sized to the installation files. Remaining space stays unallocated.
 
-Wait for SHA-256 verification to finish. Safely eject and reconnect the drive, then select it in the UEFI boot menu. If Recovery is hidden in the OpenCore picker, press Space.
+Wait for SHA-256 verification. Reconnect the drive. Choose the USB in the UEFI menu, then select your separate installer or configured network boot entry.
 
 ## EFI maintenance
 
-After a successful USB boot, open *EFI bakımı* and select *Bölümleri tara*. Windows can list FAT32 EFI system partitions without drive letters. On Linux, mount the USB and system EFI partitions first. The destination must be writable and have room for a staged copy.
+After a successful USB boot, open *EFI maintenance* and select *Scan partitions*. Windows can list FAT32 EFI system partitions without drive letters. On Linux, mount the USB and system EFI partitions first. The destination must be writable and have room for a staged copy.
 
 - **Transfer a tested EFI.** Choose the USB source and the correct GPT EFI system partition. The app replaces `EFI/OC` and `EFI/BOOT/BOOTx64.efi`. It leaves Microsoft and Linux bootloader directories and UEFI boot order alone. The fallback boot file can change.
 - **Update OpenCore.** Test on a USB first. The app installs the [catalog version](catalog.json) of OpenCore, its bootstrap file, OpenRuntime and matching installed drivers and tools. Selecting this option can downgrade a newer OpenCore build.
@@ -111,8 +137,8 @@ hackintosh-installer scan
 hackintosh-installer prepare EFI-draft --macos 15.0
 hackintosh-installer analyze EFI-draft/draft/report.json --macos 14.0
 hackintosh-installer validate EFI-draft/draft/EFI/OC/config.plist
-hackintosh-installer recovery EFI-draft/draft
-hackintosh-installer image EFI-draft/draft recovery.img
+hackintosh-installer bundle Boot-package --macos 15.0
+hackintosh-installer image EFI-draft/draft OpenCore.img
 ```
 
 `prepare` requires a new destination. If preparation fails, inspect `incomplete/` before retrying. To validate offline, pass a matching OpenCore ZIP as the second argument to `validate`.
@@ -140,7 +166,7 @@ For a supported [SMBIOS profile](https://dortania.github.io/OpenCore-Install-Gui
 
 </details>
 
-**Keep generated identities private.** Never publish a populated `config.plist`, an EFI backup or an unreviewed hardware report. Downloads contact GitHub for selected packages and Apple for Recovery. The app does not upload your hardware report or configuration for validation.
+**Keep generated identities private.** Never publish a populated `config.plist`, an EFI backup or an unreviewed hardware report. Downloads contact GitHub for selected packages and application updates. The app does not upload your hardware report or configuration for validation.
 
 ## Development
 

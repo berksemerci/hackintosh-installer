@@ -38,38 +38,60 @@ pub fn plan(
         add(
             "SSDT-EC-USBX-DESKTOP.aml",
             true,
-            "Masaüstü EC ve USB güç özellikleri",
+            crate::lang::pick(
+                "Masaüstü EC ve USB güç özellikleri",
+                "Desktop EC and USB power properties",
+            ),
         );
     } else if laptop && (6..=10).contains(&generation) {
         add(
             "SSDT-EC-USBX-LAPTOP.aml",
             true,
-            "Dizüstü EC ve USB güç özellikleri",
+            crate::lang::pick(
+                "Dizüstü EC ve USB güç özellikleri",
+                "Laptop EC and USB power properties",
+            ),
         );
     }
     if (desktop || laptop) && (4..=10).contains(&generation) {
         add(
             "SSDT-PLUG-DRTNIA.aml",
             true,
-            "Intel XCPM işlemci güç yönetimi",
+            crate::lang::pick(
+                "Intel XCPM işlemci güç yönetimi",
+                "Intel XCPM processor power management",
+            ),
         );
     }
     if desktop && (12..=14).contains(&generation) {
         add(
             ALT,
             false,
-            "DSDT içinde işlemci Device nesnelerini ve CP00 çakışmasını kontrol ettikten sonra etkinleştirin.",
+            crate::lang::pick(
+                "DSDT içinde işlemci Device nesnelerini ve CP00 çakışmasını kontrol ettikten sonra etkinleştirin.",
+                "Check CPU Device objects and CP00 conflicts in the DSDT.",
+            ),
         );
     }
     if desktop && matches!(generation, 8 | 9) && matches!(chip, "B360" | "H310" | "H370" | "Z390") {
         add(
             "SSDT-PMC.aml",
             true,
-            "Intel 300 serisi NVRAM desteği. LPCB yolunu doğrulayın.",
+            crate::lang::pick(
+                "Intel 300 serisi NVRAM desteği. LPCB yolunu doğrulayın.",
+                "Intel 300 series NVRAM support. Verify the LPCB path.",
+            ),
         );
     }
     if desktop && amd && matches!(chip, "B550" | "A520") {
-        add("SSDT-CPUR.aml", true, "B550/A520 işlemci tanımları");
+        add(
+            "SSDT-CPUR.aml",
+            true,
+            crate::lang::pick(
+                "B550/A520 işlemci tanımları",
+                "B550/A520 processor definitions",
+            ),
+        );
     }
     // Model release floors and last supported major OS releases. No default
     // iMac identity on machines for which no profile has been established.
@@ -117,7 +139,11 @@ fn validate_table(data: &[u8]) -> Result<()> {
         || u32::from_le_bytes(data[4..8].try_into()?) as usize != data.len()
         || data.iter().fold(0u8, |sum, b| sum.wrapping_add(*b)) != 0
     {
-        return Err("SSDT başlığı, uzunluğu veya sağlama toplamı hatalı".into());
+        return Err(crate::lang::pick(
+            "SSDT başlığı, uzunluğu veya sağlama toplamı hatalı",
+            "Invalid SSDT header, length or checksum",
+        )
+        .into());
     }
     Ok(())
 }
@@ -140,7 +166,9 @@ pub fn stage(
                 .read_to_end(&mut bytes)?;
             bytes
         } else {
-            let entry = db.get(file).ok_or("Bilinmeyen SSDT")?;
+            let entry = db
+                .get(file)
+                .ok_or(crate::lang::pick("Bilinmeyen SSDT", "Unknown SSDT"))?;
             fetch(entry)?
         };
         validate_table(&bytes)?;
@@ -156,12 +184,19 @@ pub fn identity(generic: &mut plist::Dictionary, model: &str, archive: &[u8]) ->
         .args(["-g", "-m", model, "-n", "1"])
         .output()?;
     if !output.status.success() {
-        return Err(format!("macserial başarısız: {model}").into());
+        return Err(crate::local_format!(
+            "macserial başarısız: {model}",
+            "macserial failed: {model}"
+        )
+        .into());
     }
     let (serial, mlb) = std::str::from_utf8(&output.stdout)?
         .trim()
         .split_once('|')
-        .ok_or("macserial çıktısı geçersiz")?;
+        .ok_or(crate::lang::pick(
+            "macserial çıktısı geçersiz",
+            "Invalid macserial output",
+        ))?;
     let serial = serial.trim();
     let mlb = mlb.trim();
     if !(11..=12).contains(&serial.len())
@@ -171,10 +206,19 @@ pub fn identity(generic: &mut plist::Dictionary, model: &str, archive: &[u8]) ->
             .chain(mlb.bytes())
             .all(|b| b.is_ascii_alphanumeric())
     {
-        return Err("macserial kimlik biçimi geçersiz".into());
+        return Err(crate::lang::pick(
+            "macserial kimlik biçimi geçersiz",
+            "Invalid macserial identity format",
+        )
+        .into());
     }
     let mut random = [0u8; 22];
-    getrandom::fill(&mut random).map_err(|_| "Sistem rastgele sayı kaynağı kullanılamıyor")?;
+    getrandom::fill(&mut random).map_err(|_| {
+        crate::lang::pick(
+            "Sistem rastgele sayı kaynağı kullanılamıyor",
+            "System random number source unavailable",
+        )
+    })?;
     random[6] = (random[6] & 0x0f) | 0x40;
     random[8] = (random[8] & 0x3f) | 0x80;
     random[16] = (random[16] & 0xfc) | 2;

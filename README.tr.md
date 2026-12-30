@@ -1,6 +1,17 @@
 # <img src="assets/logo.png" width="52" alt=""> Hackintosh Installer
 
-Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.9.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
+Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v1.0.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
+
+## v1.0 • Dil ve uygulama güncellemeleri
+
+Bu özellikler `main` dalındaki v1.0 kaynak kodunda ve [GitHub Actions paketlerinde](https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml?query=branch%3Amain) bulunur. Aşağıdaki v0.9.0 sürümü bu özelliklerden önce yayımlandı.
+
+- **Ayarlar → Dil / Language** üzerinden Türkçe veya İngilizce seçin. Arayüz, donanım önerileri ve yeni rehberler seçilen dilde gösterilir. Tek komut için `hackintosh-installer --lang en scan` veya `hackintosh-installer --lang tr scan` kullanabilirsiniz.
+- Grafik arayüz açılışta GitHub Releases üzerinden kararlı sürümleri denetler. Bu denetimi kapatabilir veya **Şimdi denetle** düğmesini kullanabilirsiniz. Donanım raporu GitHub’a gönderilmez.
+- Otomatik kurulum başlangıçta kapalıdır. Açarsanız uygulama boşta kaldığında daha yeni kararlı sürümü indirir. GitHub dosya özetleri ve SHA-256 dosyası doğrulandıktan sonra yalnızca uygulamanın çalıştırılabilir dosyası değiştirilir. Uygulama klasörü yazılabilir olmalıdır. Yeni sürüm bir sonraki açılışta çalışır.
+- Tercihler Windows’ta `%APPDATA%\hackintosh-installer\settings.json`, Linux’ta `$XDG_CONFIG_HOME/hackintosh-installer/settings.json` altında tutulur. Linux’ta varsayılan konum `~/.config/hackintosh-installer/settings.json` olur.
+
+![Ayarlar](docs/settings.png)
 
 ## v0.9.0 indir
 
@@ -11,7 +22,7 @@ Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı
 | Windows x86-64 | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip.sha256) | `hackintosh-installer.exe` dosyasını çalıştırın. |
 | Linux x86-64 | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz.sha256) | Uygulama klasöründe `./hackintosh-installer gui` komutunu çalıştırın. |
 
-İndirmeler için curl ve Recovery için Python 3.8 veya üzeri gerekir. Kendi paketinizi PowerShell 7.2 veya üzeriyle `pwsh -NoProfile -File scripts/package.ps1` komutuyla oluşturabilirsiniz. Sonuçlar `target/dist/` klasörüne yazılır.
+Yukarıdaki bağlantılar v0.9.0 içindir. v1.0 için GitHub Actions paketini açın. Windows üzerinde kullanıcıya özel `-setup.exe` kurucusunu çalıştırın. Debian/Ubuntu üzerinde `sudo apt install ./hackintosh-installer-1.0.0-linux-x86_64.deb` komutuyla kurun. Sistem paketini yeni DEB dosyasıyla güncelleyin. Taşınabilir ZIP ve TAR.GZ sürümleri de mevcuttur.
 
 ## v0.9 • Kurulum sonrası EFI bakımı
 
@@ -38,7 +49,7 @@ hackintosh-installer efi-update <bölüm-kökü> kexts --confirm
 
 **Bu seçenek seçilen fiziksel diskteki bütün bölümleri siler.** Geri alma yoktur. Önce yedek alın. Taslağı ve programı başka bir diskte tutun. İşlem güvenli veri imhası sağlamaz.
 
-1. Recovery indirmesini tamamlayın. **Recovery / USB → Otomatik bölümleme ve biçimlendirme** altında fiziksel USB disklerini tarayın. 512 bayt mantıksal sektörlü, seri numarası okunabilen, 1 GiB–2 TiB diskler desteklenir.
+1. EFI hazırlığını tamamlayın. **Önyükleme USB’si → Otomatik bölümleme ve biçimlendirme** altında fiziksel USB disklerini tarayın. 512 bayt mantıksal sektörlü, seri numarası okunabilen, 1 GiB–2 TiB diskler desteklenir.
 2. Modeli, seri numarasını ve kapasiteyi kontrol edin. İlgili diskin silme kodunu yazın, kutuyu işaretleyin ve işlemi başlatın. Güç ve USB bağlantısını kesmeyin.
 3. Windows’ta yönetici yetkisi gerekir. Etkin MBR bölümü en fazla 30 GiB olarak oluşturulur ve FAT32 biçimlendirilir. Linux’ta çıkarılabilir USB’nin tüm bölümlerini önce ayırın. lsblk, geçici görüntü alanı ve aygıta okuma/yazma izni gerekir. Asistan MBR ve FAT32 içeren doğrulanmış görüntüyü aygıta yazar. Bölüm kurulum dosyalarının boyutuna göre ayrılır. Her iki platformda da kalan alan ayrılmamış olur.
 4. Doğrulama tamamlanınca belleği güvenle çıkarıp yeniden takın. UEFI üzerinden USB’yi seçin. EFI taslağının donanımınıza uygunluğunu ayrıca kontrol edin.
@@ -59,18 +70,18 @@ install -Dm644 assets/logo.png ~/.local/share/icons/hicolor/256x256/apps/hackint
 install -Dm644 assets/hackintosh-installer.desktop ~/.local/share/applications/hackintosh-installer.desktop
 ```
 
-## Recovery ve biçimlendirmeden USB hazırlama
+## v1.0 • OpenCore önyükleme paketi
 
-1. EFI hazırlığında macOS hedefini belirleyin ve taslağı oluşturun. Donanım engellerini giderin. Python 3.8+ kurulu ve PATH üzerinde olmalı.
-2. **Recovery / USB** sayfasında `report.json` içeren taslağı seçip indirmeyi başlatın. En az 2 GiB boş alan gerekir. OpenCore macrecovery aracı Apple’dan kurtarma ortamını indirir. Sunulan sürüm Apple’a bağlıdır. Tam kurulum için internet gerekir.
-3. Yedeklediğiniz bir USB’de bağlı bir FAT32 bölümü hazırlayın ([Windows](https://dortania.github.io/OpenCore-Install-Guide/installer-guide/winblows-install.html) veya [Linux](https://dortania.github.io/OpenCore-Install-Guide/installer-guide/linux-install.html)). Listeyi yenileyin, hedefi kontrol edip onaylayın. Mevcut `EFI` veya `com.apple.recovery.boot` klasörlerinin üzerine yazılmaz. Alternatif olarak MBR/FAT32 içeren bir `.img` oluşturabilirsiniz. Görüntüyü ayrı bir araçla diske yazmak hedefteki verileri siler.
-4. Yazma öncesinde ocvalidate ve Recovery doğrulaması, sonrasında dosya bazında SHA-256 kontrolü yapılır. USB’yi güvenle çıkarın ve UEFI açılış menüsünden seçin. OpenCore’da Recovery görünmezse boşluk tuşuna basın.
+1. **EFI hazırlığı** ekranında hedef sürümü ve çıktı klasörünü seçin. Donanım eşleştiğinde aynı adımda doğrulanmış `OpenCore.img` oluşturabilirsiniz. Manuel ayarlar gerekiyorsa önce EFI taslağını inceleyin.
+2. Uygulama macOS veya DMG indirmez. Çevrimdışı kurulum için ayrı bir yükleyici gerekir. [OpenNetworkBoot](https://dortania.github.io/docs/release/Configuration.html#opennetworkboot) etkinse HTTPS adresi veya DHCP ile verilen ağ girdisi kullanılabilir. Adres EFI içinde saklanır. Gizli bilgi girmeyin. Uyumlu ağ donanımı, HTTPS destekli UEFI ve güvenilen sunucu sertifikası gerekir. OpenCore kendiliğinden Apple indirme adresi bulmaz.
+3. USB sayfasında taslağı seçin. Bağlı FAT32 belleğe yalnızca EFI kopyalanır. Önceden mevcut EFI korunur.
+4. ocvalidate, etkin EFI dosyaları ve SHA-256 kontrollerinin tamamlanmasını bekleyin. USB üzerinden başlayıp elinizdeki yükleyiciyi veya ağ girdisini seçin.
 
 Son komutta kendi USB kökünüzü kullanın (Windows örneği `E:\`).
 
 ```text
-hackintosh-installer recovery draft
-hackintosh-installer image draft recovery.img
+hackintosh-installer bundle Boot-paketi --macos 15.0
+hackintosh-installer image draft OpenCore.img
 hackintosh-installer drives
 hackintosh-installer usb draft /media/user/USB
 ```
@@ -78,6 +89,8 @@ hackintosh-installer usb draft /media/user/USB
 **Bu taslağı doğrudan önyükleme için kullanmayın.** Sistem EFI bölümü bağlanmaz. Otomatik üretilen config.plist için platforma özel ayarlar gerekir. Sürüm denetimi belirli Intel işlemcileri, Intel I225-V ve bazı AMD ekran kartlarını kapsar. Tüm sistemin uyumluluğunu doğrulamaz.
 
 ![Örnek Z390 ve RX 6600 profiliyle grafik arayüz](docs/wizard.png)
+
+[Donanım](docs/hardware.png) · [macOS seçimi](docs/versions.png) · [EFI bakımı](docs/maintenance.png)
 
 ## Grafik arayüz
 

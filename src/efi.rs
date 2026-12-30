@@ -16,7 +16,7 @@ fn relative(root: &Path, name: &str) -> Result<PathBuf> {
     let mut path = root.to_owned();
     for part in name.split(['\\', '/']) {
         if matches!(part, "" | "." | "..") || part.contains(':') {
-            return Err("Geçersiz EFI yolu".into());
+            return Err(crate::lang::pick("Geçersiz EFI yolu", "Invalid EFI path").into());
         }
         path.push(part)
     }
@@ -26,7 +26,12 @@ fn relative(root: &Path, name: &str) -> Result<PathBuf> {
 fn plain(path: &Path) -> Result<fs::Metadata> {
     let meta = fs::symlink_metadata(path)?;
     if meta.is_symlink() || (!meta.is_dir() && !meta.is_file()) {
-        return Err(format!("Bağlantı veya özel dosya kabul edilmez: {}", path.display()).into());
+        return Err(crate::local_format!(
+            "Bağlantı veya özel dosya kabul edilmez: {}",
+            "Links and special files are not allowed: {}",
+            path.display()
+        )
+        .into());
     }
     Ok(meta)
 }
@@ -39,7 +44,10 @@ fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
             copy_tree(&e.path(), &dst.join(e.file_name()))?;
         }
     } else {
-        fs::create_dir_all(dst.parent().ok_or("Hedef klasör")?)?;
+        fs::create_dir_all(
+            dst.parent()
+                .ok_or(crate::lang::pick("Hedef klasör", "Destination folder"))?,
+        )?;
         let mut f = fs::File::create_new(dst)?;
         std::io::copy(&mut fs::File::open(src)?, &mut f)?;
         f.sync_all()?;
@@ -51,7 +59,7 @@ fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
 fn stage(src: &Path, dst: &Path) -> Result<()> {
     for dir in ["", "OC", "BOOT"] {
         if !plain(&src.join(dir))?.is_dir() {
-            return Err("Geçersiz EFI dizini".into());
+            return Err(crate::lang::pick("Geçersiz EFI dizini", "Invalid EFI directory").into());
         }
     }
     for name in ["OC", BOOT] {
@@ -65,7 +73,11 @@ pub(crate) fn validate(efi: &Path, archive: &[u8]) -> Result<()> {
         let mut sig = [0; 2];
         fs::File::open(efi.join(file))?.read_exact(&mut sig)?;
         if &sig != b"MZ" {
-            return Err(format!("Geçersiz EFI dosyası: {file}").into());
+            return Err(crate::local_format!(
+                "Geçersiz EFI dosyası: {file}",
+                "Invalid EFI file: {file}"
+            )
+            .into());
         }
     }
     let config = efi.join(CONFIG);
@@ -83,9 +95,15 @@ pub(crate) fn validate(efi: &Path, archive: &[u8]) -> Result<()> {
             .and_then(|v| v.as_dictionary())
             .and_then(|d| d.get(key))
             .and_then(|v| v.as_array())
-            .ok_or("Eksik config.plist bölümü")?;
+            .ok_or(crate::lang::pick(
+                "Eksik config.plist bölümü",
+                "Missing config.plist section",
+            ))?;
         for entry in entries {
-            let row = entry.as_dictionary().ok_or("Geçersiz config girdisi")?;
+            let row = entry.as_dictionary().ok_or(crate::lang::pick(
+                "Geçersiz config girdisi",
+                "Invalid config entry",
+            ))?;
             if !row
                 .get("Enabled")
                 .and_then(|x| x.as_boolean())
@@ -96,23 +114,31 @@ pub(crate) fn validate(efi: &Path, archive: &[u8]) -> Result<()> {
             let name = row
                 .get(field)
                 .and_then(|x| x.as_string())
-                .ok_or("Eksik EFI yolu")?;
+                .ok_or(crate::lang::pick("Eksik EFI yolu", "Missing EFI path"))?;
             let path = relative(&efi.join("OC").join(folder), name)?;
             if section == "Kernel" {
                 for key in ["PlistPath", "ExecutablePath"] {
                     let sub = row
                         .get(key)
                         .and_then(|v| v.as_string())
-                        .ok_or("Kext yolu yok")?;
+                        .ok_or(crate::lang::pick("Kext yolu yok", "Missing kext path"))?;
                     if key == "ExecutablePath" && sub.is_empty() {
                         continue;
                     }
                     if !relative(&path, sub)?.is_file() {
-                        return Err(format!("Kext bileşeni eksik: {name}/{sub}").into());
+                        return Err(crate::local_format!(
+                            "Kext bileşeni eksik: {name}/{sub}",
+                            "Missing kext component: {name}/{sub}"
+                        )
+                        .into());
                     }
                 }
             } else if !path.is_file() {
-                return Err(format!("Etkin dosya eksik: {folder}/{name}").into());
+                return Err(crate::local_format!(
+                    "Etkin dosya eksik: {folder}/{name}",
+                    "Enabled file missing: {folder}/{name}"
+                )
+                .into());
             }
         }
     }
@@ -124,11 +150,13 @@ fn commit(root: &Path, ready: &Path) -> Result<PathBuf> {
     let active = root.join("EFI");
     for dir in [&active, &active.join("BOOT"), &active.join("OC")] {
         if dir.try_exists()? && !plain(dir)?.is_dir() {
-            return Err("EFI yolu klasör değil".into());
+            return Err(
+                crate::lang::pick("EFI yolu klasör değil", "EFI path is not a folder").into(),
+            );
         }
     }
     if active.join(BOOT).try_exists()? && !plain(&active.join(BOOT))?.is_file() {
-        return Err("Geçersiz BOOT hedefi".into());
+        return Err(crate::lang::pick("Geçersiz BOOT hedefi", "Invalid BOOT destination").into());
     }
     fs::create_dir_all(active.join("BOOT"))?;
     let backup = tempfile::Builder::new()
@@ -139,7 +167,7 @@ fn commit(root: &Path, ready: &Path) -> Result<PathBuf> {
     let mut undo = vec![];
     let mut swap = |src: PathBuf, dst: PathBuf| -> Result<()> {
         if dst.try_exists()? {
-            return Err("EFI hedefi değişti".into());
+            return Err(crate::lang::pick("EFI hedefi değişti", "EFI target changed").into());
         }
         fs::rename(&src, &dst)?;
         undo.push((dst, src));
@@ -162,9 +190,12 @@ fn commit(root: &Path, ready: &Path) -> Result<PathBuf> {
             }
         }
         let status = if restored {
-            "Önceki durum geri yüklendi"
+            crate::lang::pick("Önceki durum geri yüklendi", "Previous state restored")
         } else {
-            "Geri yükleme eksik. USB ile başlatın ve yedeği kontrol edin"
+            crate::lang::pick(
+                "Geri yükleme eksik. USB ile başlatın ve yedeği kontrol edin",
+                "Restore incomplete. Boot from USB and check the backup",
+            )
         };
         return Err(format!("{e} • {status} • {}", backup.display()).into());
     }
@@ -190,19 +221,29 @@ pub fn apply(
         match job {
             Job::Transfer if source.usb && !target.usb && source.root != target.root => Ok(()),
             Job::Update { core, kexts } if source == target && (core || kexts) => Ok(()),
-            _ => Err("Geçersiz EFI kaynağı veya hedefi".into()),
+            _ => Err(crate::lang::pick(
+                "Geçersiz EFI kaynağı veya hedefi",
+                "Invalid EFI source or target",
+            )
+            .into()),
         }
     };
     check()?;
-    progress("EFI kopyası hazırlanıyor…");
+    progress(crate::lang::pick(
+        "EFI kopyası hazırlanıyor…",
+        "Preparing EFI copy…",
+    ));
     let work = tempfile::tempdir()?;
     let payload = work.path().join("EFI");
     stage(&source.root.join("EFI"), &payload)?;
     let catalog: Value = serde_json::from_str(include_str!("../catalog.json"))?;
-    progress("OpenCore ve ocvalidate paketi doğrulanıyor…");
+    progress(crate::lang::pick(
+        "OpenCore ve ocvalidate paketi doğrulanıyor…",
+        "Verifying OpenCore and ocvalidate package…",
+    ));
     let archive = package::download(&catalog["OpenCore"])?;
     let summary = match job {
-        Job::Transfer => "USB EFI aktarıldı".to_string(),
+        Job::Transfer => crate::lang::pick("USB EFI aktarıldı", "USB EFI transferred").to_string(),
         Job::Update { core, kexts } => {
             let changed = updates::refresh(
                 &payload,
@@ -214,23 +255,34 @@ pub fn apply(
                 &progress,
             )?;
             if changed.is_empty() {
-                return Ok("Seçili bileşenler katalogla güncel. EFI değiştirilmedi.".into());
+                return Ok(crate::lang::pick(
+                    "Seçili bileşenler katalogla güncel. EFI değiştirilmedi.",
+                    "Selected components match the catalog. EFI unchanged.",
+                )
+                .into());
             }
-            format!("Güncellendi • {}", changed.join(", "))
+            crate::local_format!("Güncellendi • {}", "Updated • {}", changed.join(", "))
         }
     };
-    progress("ocvalidate ve etkin dosyalar denetleniyor…");
+    progress(crate::lang::pick(
+        "ocvalidate ve etkin dosyalar denetleniyor…",
+        "Checking ocvalidate and enabled files…",
+    ));
     validate(&payload, &archive)?;
     check()?;
-    progress("Hedefte SHA-256 karşılaştırması yapılıyor…");
+    progress(crate::lang::pick(
+        "Hedefte SHA-256 karşılaştırması yapılıyor…",
+        "Comparing SHA-256 on target…",
+    ));
     let ready = tempfile::Builder::new()
         .prefix("HI-stage-")
         .tempdir_in(&target.root)?;
     stage(&payload, ready.path())?;
     check()?;
     let backup = commit(&target.root, ready.path())?;
-    Ok(format!(
+    Ok(crate::local_format!(
         "{summary}. Önceki dosyalar için yedek dizini: {}",
+        "{summary}. Backup directory for previous files: {}",
         backup.display()
     ))
 }

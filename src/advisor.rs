@@ -24,7 +24,13 @@ fn assess(p: &Value) -> (&'static str, &'static str) {
         cpu["status"].as_str(),
         Some("below_minimum" | "above_maximum")
     ) {
-        return ("blocked", "İşlemci bu sürümün destek aralığı dışında.");
+        return (
+            "blocked",
+            crate::lang::pick(
+                "İşlemci bu sürümün destek aralığı dışında.",
+                "This macOS release is outside the supported CPU range.",
+            ),
+        );
     }
     if !gpus.iter().any(|g| g["status"] == "candidate") {
         if gpus.is_empty()
@@ -32,25 +38,49 @@ fn assess(p: &Value) -> (&'static str, &'static str) {
                 .iter()
                 .any(|g| g["status"] == "unknown" || g["status"] == "review")
         {
-            return ("unknown", "Desteklenen bir grafik birimi doğrulanamadı.");
+            return (
+                "unknown",
+                crate::lang::pick(
+                    "Desteklenen bir grafik birimi doğrulanamadı.",
+                    "No supported graphics device could be confirmed.",
+                ),
+            );
         }
         return if gpus.iter().any(|g| g["status"] == "below_minimum") {
             (
                 "blocked",
-                "Ekran kartı daha yeni bir macOS sürümü gerektiriyor.",
+                crate::lang::pick(
+                    "Ekran kartı daha yeni bir macOS sürümü gerektiriyor.",
+                    "The GPU requires a newer macOS release.",
+                ),
             )
         } else {
             (
                 "blocked",
-                "Hiçbir grafik birimi için hızlandırma desteği yok.",
+                crate::lang::pick(
+                    "Hiçbir grafik birimi için hızlandırma desteği yok.",
+                    "No detected GPU supports acceleration.",
+                ),
             )
         };
     }
     if p["platform"]["smbios"]["status"] == "target_mismatch" {
-        return ("blocked", "Seçilen Mac modeli bu sürümü desteklemiyor.");
+        return (
+            "blocked",
+            crate::lang::pick(
+                "Seçilen Mac modeli bu sürümü desteklemiyor.",
+                "The selected Mac model does not support this version.",
+            ),
+        );
     }
     if cpu["status"] == "unknown" || p["platform"]["smbios"]["model"].is_null() {
-        return ("unknown", "İşlemci veya Mac modeli elle doğrulanmalı.");
+        return (
+            "unknown",
+            crate::lang::pick(
+                "İşlemci veya Mac modeli elle doğrulanmalı.",
+                "Verify the CPU or Mac model manually.",
+            ),
+        );
     }
     let storage = &p["compatibility"]["storage"];
     if items(&storage["controllers"])
@@ -63,7 +93,10 @@ fn assess(p: &Value) -> (&'static str, &'static str) {
     {
         return (
             "unknown",
-            "Depolama riski giderilmeden kurulum hedefi seçilemez.",
+            crate::lang::pick(
+                "Depolama riski giderilmeden kurulum hedefi seçilemez.",
+                "Resolve storage risks before choosing an installation target.",
+            ),
         );
     }
     if p["target_macos"]
@@ -72,24 +105,36 @@ fn assess(p: &Value) -> (&'static str, &'static str) {
     {
         return (
             "review",
-            "Tahoe için kext ve platform desteğini ayrıca doğrulayın.",
+            crate::lang::pick(
+                "Tahoe için kext ve platform desteğini ayrıca doğrulayın.",
+                "Verify kext and platform support for Tahoe separately.",
+            ),
         );
     }
     if cpu["status"] == "patch_required" {
         return (
             "conditional",
-            "AMD çekirdek yamaları ve USB haritası gerekiyor.",
+            crate::lang::pick(
+                "AMD çekirdek yamaları ve USB haritası gerekiyor.",
+                "AMD kernel patches and USB mapping are required.",
+            ),
         );
     }
     if cpu["status"] == "review" {
         return (
             "conditional",
-            "İşlemci ayarları ve grafik çıkışı doğrulanmalı.",
+            crate::lang::pick(
+                "İşlemci ayarları ve grafik çıkışı doğrulanmalı.",
+                "Verify CPU settings and display output.",
+            ),
         );
     }
     (
         "candidate",
-        "İşlemci, grafik ve SMBIOS kuralları eşleşiyor.",
+        crate::lang::pick(
+            "İşlemci, grafik ve SMBIOS kuralları eşleşiyor.",
+            "CPU, graphics and SMBIOS rules match.",
+        ),
     )
 }
 
@@ -102,7 +147,10 @@ fn findings(plan: &Value) -> Vec<Value> {
     let alternative = gpus.iter().any(|g| g["status"] == "candidate");
     let desktop = plan["platform"]["chassis"] == "desktop";
     for g in gpus {
-        let part = g["name"].as_str().or(g["id"].as_str()).unwrap_or("Grafik");
+        let part = g["name"]
+            .as_str()
+            .or(g["id"].as_str())
+            .unwrap_or(crate::lang::pick("Grafik", "Graphics"));
         let reason = g["note"].as_str().unwrap_or_default();
         match g["status"].as_str() {
             Some("unsupported") => add(
@@ -110,19 +158,29 @@ fn findings(plan: &Value) -> Vec<Value> {
                 part,
                 reason,
                 if alternative {
-                    "Monitörü desteklenen GPU çıkışına bağlayın. Kullanılmayan GPU için ACPI ayarlarını inceleyin."
+                    crate::lang::pick(
+                        "Monitörü desteklenen GPU çıkışına bağlayın. Kullanılmayan GPU için ACPI ayarlarını inceleyin.",
+                        "Connect the monitor to a supported GPU. Review ACPI settings for the unused GPU.",
+                    )
                 } else if desktop {
-                    "Sürüm değiştirmek bu kartı desteklenir hâle getirmez. RX 6600 (1002:73ff, macOS 12.1+) gibi destekli bir kartı ve monitör bağlantısını değerlendirin."
+                    crate::lang::pick(
+                        "Sürüm değiştirmek bu kartı desteklenir hâle getirmez. RX 6600 (1002:73ff, macOS 12.1+) gibi destekli bir kartı ve monitör bağlantısını değerlendirin.",
+                        "Changing macOS versions will not enable this GPU. Use a supported graphics card.",
+                    )
                 } else {
-                    "Dahili ekranın bağlı olduğu GPU’yu doğrulayın. Desteklenen bir çıkış yoksa bu cihazda hızlandırmalı kurulum önermiyoruz."
+                    crate::lang::pick(
+                        "Dahili ekranın bağlı olduğu GPU’yu doğrulayın. Desteklenen bir çıkış yoksa bu cihazda hızlandırmalı kurulum önermiyoruz.",
+                        "Check which GPU drives the internal display. Without a supported output, accelerated graphics may be unavailable.",
+                    )
                 },
             ),
             Some("below_minimum") => add(
                 if alternative { "review" } else { "block" },
                 part,
                 reason,
-                &format!(
+                &crate::local_format!(
                     "En az macOS {} seçin.",
+                    "Choose macOS {} or later.",
                     g["minimum_macos"].as_str().unwrap_or("?")
                 ),
             ),
@@ -131,16 +189,22 @@ fn findings(plan: &Value) -> Vec<Value> {
                 "review",
                 part,
                 reason,
-                "PCI kimliğini ve kartın tam modelini Dortania GPU tablosuyla karşılaştırın.",
+                crate::lang::pick(
+                    "PCI kimliğini ve kartın tam modelini Dortania GPU tablosuyla karşılaştırın.",
+                    "Compare the PCI ID and exact model with the Dortania GPU guide.",
+                ),
             ),
         }
     }
     if gpus.is_empty() {
         add(
             "review",
-            "Grafik",
-            "Ekran kartı algılanamadı.",
-            "Aygıtları işletim sisteminde kontrol edip yeniden tarayın.",
+            crate::lang::pick("Grafik", "Graphics"),
+            crate::lang::pick("Ekran kartı algılanamadı.", "No graphics adapter detected."),
+            crate::lang::pick(
+                "Aygıtları işletim sisteminde kontrol edip yeniden tarayın.",
+                "Check the devices in your operating system and scan again.",
+            ),
         );
     }
     let c = &plan["compatibility"];
@@ -148,20 +212,32 @@ fn findings(plan: &Value) -> Vec<Value> {
     match cpu["status"].as_str() {
         Some("patch_required") => add(
             "review",
-            "AMD işlemci",
-            "OpenCore tek başına AMD çekirdeğini yapılandırmaz.",
-            "AMD Vanilla yamalarını fiziksel çekirdek sayısına ve hedef macOS sürümüne göre uygulayın.",
+            crate::lang::pick("AMD işlemci", "AMD processor"),
+            crate::lang::pick(
+                "OpenCore tek başına AMD çekirdeğini yapılandırmaz.",
+                "OpenCore alone does not configure the AMD kernel.",
+            ),
+            crate::lang::pick(
+                "AMD Vanilla yamalarını fiziksel çekirdek sayısına ve hedef macOS sürümüne göre uygulayın.",
+                "Adjust AMD Vanilla patches to your physical core count and target macOS version.",
+            ),
         ),
         Some("above_maximum" | "below_minimum") => add(
             "block",
-            "İşlemci",
+            crate::lang::pick("İşlemci", "Processor"),
             cpu["note"].as_str().unwrap_or_default(),
-            "Sürüm tablosunda işlemci sınırları içindeki bir hedefi seçin.",
+            crate::lang::pick(
+                "Sürüm tablosunda işlemci sınırları içindeki bir hedefi seçin.",
+                "Choose a version within the CPU support range.",
+            ),
         ),
         Some("review" | "unknown") => add(
             "review",
-            "İşlemci",
-            cpu["model"].as_str().unwrap_or("İşlemci belirlenemedi"),
+            crate::lang::pick("İşlemci", "Processor"),
+            cpu["model"].as_str().unwrap_or(crate::lang::pick(
+                "İşlemci belirlenemedi",
+                "Unknown processor",
+            )),
             cpu["note"].as_str().unwrap_or_default(),
         ),
         _ => (),
@@ -171,11 +247,20 @@ fn findings(plan: &Value) -> Vec<Value> {
             "review",
             "SMBIOS",
             if plan["platform"]["smbios"]["status"] == "target_mismatch" {
-                "Aday Mac modeli hedef sürümü desteklemiyor."
+                crate::lang::pick(
+                    "Aday Mac modeli hedef sürümü desteklemiyor.",
+                    "The proposed Mac model does not support this version.",
+                )
             } else {
-                "Otomatik Mac modeli seçilemedi."
+                crate::lang::pick(
+                    "Otomatik Mac modeli seçilemedi.",
+                    "No automatic Mac model match.",
+                )
             },
-            "Grafik ve işlemci eşleşmesini kontrol edin. PlatformInfo kimliklerini tamamlamadan taslağı kullanmayın.",
+            crate::lang::pick(
+                "Grafik ve işlemci eşleşmesini kontrol edin. PlatformInfo kimliklerini tamamlamadan taslağı kullanmayın.",
+                "Check the graphics and CPU pairing. Complete PlatformInfo identifiers before using the draft.",
+            ),
         );
     }
     for key in ["controllers", "disks"] {
@@ -183,8 +268,10 @@ fn findings(plan: &Value) -> Vec<Value> {
             if d["status"] == "risk" || d["status"] == "review" {
                 add(
                     "review",
-                    d["model"].as_str().unwrap_or("Depolama"),
-                    "Depolama denetimi gerekiyor.",
+                    d["model"]
+                        .as_str()
+                        .unwrap_or(crate::lang::pick("Depolama", "Storage")),
+                    crate::lang::pick("Depolama denetimi gerekiyor.", "Storage needs review."),
                     d["note"].as_str().unwrap_or_default(),
                 );
             }
@@ -198,10 +285,16 @@ fn findings(plan: &Value) -> Vec<Value> {
                 } else {
                     "info"
                 },
-                d["model"].as_str().unwrap_or("Ağ"),
-                &format!(
+                d["model"]
+                    .as_str()
+                    .unwrap_or(crate::lang::pick("Ağ", "Network")),
+                &crate::local_format!(
                     "Sürücü seçimi · {}",
-                    d["kext"].as_str().unwrap_or("Otomatik eşleşme yok")
+                    "Driver choice · {}",
+                    d["kext"].as_str().unwrap_or(crate::lang::pick(
+                        "Otomatik eşleşme yok",
+                        "No automatic match"
+                    ))
                 ),
                 d["note"].as_str().unwrap_or_default(),
             );

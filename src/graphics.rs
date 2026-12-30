@@ -13,17 +13,25 @@ impl Version {
         let mut parts = [0; 3];
         let fields: Vec<_> = input.split('.').collect();
         if !(2..=3).contains(&fields.len()) {
-            return Err("macOS: 12.1 veya 10.15.1 biçimini kullanın".into());
+            return Err(crate::lang::pick(
+                "macOS: 12.1 veya 10.15.1 biçimini kullanın",
+                "macOS: use a version such as 12.1 or 10.15.1",
+            )
+            .into());
         }
         for (i, field) in fields.iter().enumerate() {
             if !field.bytes().all(|b| b.is_ascii_digit()) {
-                return Err("Geçersiz sürüm".into());
+                return Err(crate::lang::pick("Geçersiz sürüm", "Invalid version").into());
             }
             parts[i] = field.parse()?;
         }
         match parts {
             [10, 13..=15, _] | [11..=15 | 26, _, _] => Ok(Self(parts[0], parts[1], parts[2])),
-            _ => Err("Kapsam dışı macOS sürümü".into()),
+            _ => Err(crate::lang::pick(
+                "Kapsam dışı macOS sürümü",
+                "macOS version outside the supported range",
+            )
+            .into()),
         }
     }
     pub fn label(self) -> String {
@@ -48,27 +56,42 @@ pub fn assess(id: &str, target: Option<Version>) -> (Value, bool, &'static str) 
         (_, Some(min), Some(t)) if t < min => (
             "below_minimum",
             false,
-            "Hedef macOS bu GPU için gereken en düşük sürümün altında.",
+            crate::lang::pick(
+                "Hedef macOS bu GPU için gereken en düşük sürümün altında.",
+                "The target macOS is below this GPU’s minimum version.",
+            ),
         ),
         (_, Some(_), _) | ("1002:67df" | "8086:3e92", _, _) => (
             "candidate",
             true,
-            "GPU alt modeli ve hedef macOS sürümünde destek ayrıca doğrulanmalı.",
+            crate::lang::pick(
+                "GPU alt modeli ve hedef macOS sürümünde destek ayrıca doğrulanmalı.",
+                "Check the specific GPU variant and target macOS release.",
+            ),
         ),
         ("8086:4680" | "8086:a780" | "8086:4690" | "8086:a782", _, _) => (
             "unsupported",
             false,
-            "Bu Intel Xe grafik birimi için macOS hızlandırma desteği yok.",
+            crate::lang::pick(
+                "Bu Intel Xe grafik birimi için macOS hızlandırma desteği yok.",
+                "macOS acceleration is unavailable for this Intel Xe GPU.",
+            ),
         ),
         (gpu, _, _) if gpu.starts_with("10de:") => (
             "review",
             false,
-            "NVIDIA modeli kontrol edilmeli. GeForce RTX için macOS hızlandırma desteği yok.",
+            crate::lang::pick(
+                "NVIDIA modeli kontrol edilmeli. GeForce RTX için macOS hızlandırma desteği yok.",
+                "Verify the NVIDIA model. GeForce RTX has no macOS acceleration driver.",
+            ),
         ),
         _ => (
             "unknown",
             false,
-            "GPU uyumluluğu bilinmiyor. Grafik hızlandırmayı kontrol edin.",
+            crate::lang::pick(
+                "GPU uyumluluğu bilinmiyor. Grafik hızlandırmayı kontrol edin.",
+                "Unknown GPU support. Verify graphics acceleration manually.",
+            ),
         ),
     };
     (

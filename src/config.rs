@@ -20,7 +20,12 @@ fn section<'a>(v: &'a mut Value, path: &str) -> Result<&'a mut Value> {
         item = item
             .as_dictionary_mut()
             .and_then(|d| d.get_mut(key))
-            .ok_or_else(|| format!("Sample.plist içinde eksik alan: {path}"))?;
+            .ok_or_else(|| {
+                crate::local_format!(
+                    "Sample.plist içinde eksik alan: {path}",
+                    "Missing Sample.plist field: {path}"
+                )
+            })?;
     }
     Ok(item)
 }
@@ -73,15 +78,26 @@ fn boot_args(plan: &Json) -> String {
 }
 
 fn selected(plan: &Json) -> Result<Vec<&'static str>> {
-    let packages = plan["packages"].as_object().ok_or("Eksik paket listesi")?;
+    let packages = plan["packages"].as_object().ok_or(crate::lang::pick(
+        "Eksik paket listesi",
+        "Missing package list",
+    ))?;
     for key in packages.keys() {
         if key != "OpenCore" && !ORDER.contains(&key.as_str()) {
-            return Err(format!("Kext sırası tanımsız: {key}").into());
+            return Err(crate::local_format!(
+                "Kext sırası tanımsız: {key}",
+                "Undefined kext order: {key}"
+            )
+            .into());
         }
     }
     for required in ["OpenCore", "Lilu", "VirtualSMC"] {
         if !plan["packages"][required].is_object() {
-            return Err(format!("Eksik paket: {required}").into());
+            return Err(crate::local_format!(
+                "Eksik paket: {required}",
+                "Missing package: {required}"
+            )
+            .into());
         }
     }
     Ok(ORDER
@@ -95,7 +111,10 @@ pub fn generate(plan: &Json, root: &Path, archive: &[u8]) -> Result<()> {
     let mut config = Value::from_file(root.join("Sample.plist"))?;
     config
         .as_dictionary_mut()
-        .ok_or("Sample.plist sözlük değil")?
+        .ok_or(crate::lang::pick(
+            "Sample.plist sözlük değil",
+            "Sample.plist is not a dictionary",
+        ))?
         .retain(|k, _| !k.starts_with('#'));
     for path in [
         "ACPI/Add",
@@ -131,19 +150,54 @@ pub fn generate(plan: &Json, root: &Path, archive: &[u8]) -> Result<()> {
             != Some(name)
             || !bundle.join("MacOS").join(name).is_file()
         {
-            return Err(format!("Eksik veya tutarsız kext: {name}").into());
+            return Err(crate::local_format!(
+                "Eksik veya tutarsız kext: {name}",
+                "Missing or inconsistent kext: {name}"
+            )
+            .into());
         }
         add.push(kext(name));
     }
     *section(&mut config, "Kernel/Add")? = Value::Array(add);
-    let drivers = ["OpenRuntime.efi", "OpenHfsPlus.efi"];
-    for file in drivers {
+    let mut drivers = vec!["OpenRuntime.efi", "OpenHfsPlus.efi"];
+    let network = plan["network_boot"]
+        .as_str()
+        .map(crate::bundle::arguments)
+        .transpose()?;
+    if network.is_some() {
+        drivers.push("OpenNetworkBoot.efi");
+    }
+    for file in &drivers {
         if !oc.join("Drivers").join(file).is_file() {
-            return Err(format!("Eksik UEFI sürücüsü: {file}").into());
+            return Err(crate::local_format!(
+                "Eksik UEFI sürücüsü: {file}",
+                "Missing UEFI driver: {file}"
+            )
+            .into());
         }
     }
-    *section(&mut config, "UEFI/Drivers")? =
-        Value::Array(drivers.into_iter().map(driver).collect());
+    *section(&mut config, "UEFI/Drivers")? = Value::Array(
+        drivers
+            .into_iter()
+            .map(|file| {
+                let mut row = driver(file);
+                if file == "OpenNetworkBoot.efi"
+                    && let Some(args) = &network
+                {
+                    row.as_dictionary_mut()
+                        .unwrap()
+                        .insert("Arguments".into(), args.clone().into());
+                }
+                row
+            })
+            .collect(),
+    );
+    // Preserve the sample's device and filesystem restrictions, adding USB, HFS and ESP.
+    let policy = section(&mut config, "Misc/Security/ScanPolicy")?;
+    let flags = policy.as_unsigned_integer().ok_or("ScanPolicy")?;
+    *policy = Value::Integer((flags | 0x0020_0600).into());
+    *section(&mut config, "Misc/Boot/ShowPicker")? = true.into();
+    *section(&mut config, "Misc/Boot/HideAuxiliary")? = false.into();
     let amd = plan["compatibility"]["cpu"]["status"] == "patch_required";
     *section(&mut config, "Kernel/Emulate/DummyPowerManagement")? = amd.into();
     *section(&mut config, "Kernel/Quirks/DisableLinkeditJettison")? = true.into();
@@ -157,9 +211,16 @@ pub fn generate(plan: &Json, root: &Path, archive: &[u8]) -> Result<()> {
     )]));
 
     let mut tables = Vec::new();
-    for table in plan["platform"]["acpi"].as_array().ok_or("ACPI planı")? {
-        let file = table["file"].as_str().ok_or("ACPI dosyası")?;
-        let enabled = table["enabled"].as_bool().ok_or("ACPI durumu")?;
+    for table in plan["platform"]["acpi"]
+        .as_array()
+        .ok_or(crate::lang::pick("ACPI planı", "ACPI plan"))?
+    {
+        let file = table["file"]
+            .as_str()
+            .ok_or(crate::lang::pick("ACPI dosyası", "ACPI file"))?;
+        let enabled = table["enabled"]
+            .as_bool()
+            .ok_or(crate::lang::pick("ACPI durumu", "ACPI status"))?;
         let mut row = record(&[("Path", file), ("Comment", file.trim_end_matches(".aml"))]);
         row.as_dictionary_mut()
             .unwrap()

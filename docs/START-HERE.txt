@@ -1,12 +1,17 @@
 Hackintosh Installer | Windows and Linux x86-64
 
-Extract the entire archive before starting. The interface is in Turkish.
+Extract the entire archive before starting. Choose Ayarlar > English to
+switch from Turkish. Change languages at any time under Settings.
 Windows: double-click hackintosh-installer.exe.
 Linux: open a terminal here and run ./hackintosh-installer gui.
 
-Start as a regular user. Check the hardware scan under Donanım, then review
-macOS seçimi and Uyumluluk before generating a draft under EFI hazırlığı.
-Downloads need curl. Apple Recovery also needs Python 3.8 or later.
+Start as a regular user. Check the scan under Hardware, then review
+macOS version and Compatibility before generating a draft under EFI setup.
+Downloads need curl. The app never downloads macOS or DMG files.
+Use separate installation media or a configured UEFI HTTPS boot source.
+
+The GUI checks GitHub Releases on startup. Automatic installation is
+optional. Configure both under Settings. Reopen the app after an update.
 
 Keep a working boot USB and a separate backup of your EFI. Review the draft
 before booting. Automatic USB formatting erases every partition on the device.

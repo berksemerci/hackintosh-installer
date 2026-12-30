@@ -17,6 +17,7 @@ pub(super) enum Glyph {
     Version,
     Disk,
     FolderPlus,
+    Settings,
 }
 pub(super) fn glyph(p: &egui::Painter, c: Pos2, symbol: Glyph, color: C) {
     let stroke = Stroke::new(1.65_f32, color);
@@ -28,6 +29,13 @@ pub(super) fn glyph(p: &egui::Painter, c: Pos2, symbol: Glyph, color: C) {
         ));
     };
     match symbol {
+        Glyph::Settings => {
+            for (y, x) in [(-6., -3.), (0., 4.), (6., -2.)] {
+                lines(&[(-9., y), (x - 2.5, y)]);
+                lines(&[(x + 2.5, y), (9., y)]);
+                p.circle_stroke(c + vec2(x, y), 2.4, stroke);
+            }
+        }
         Glyph::Folder | Glyph::FolderPlus => {
             lines(&[
                 (-9., -6.),
@@ -233,7 +241,7 @@ pub(super) fn field_box(
                 Sense::click(),
             )
             .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .on_hover_text("Temizle");
+            .on_hover_text(crate::lang::pick("Temizle", "Clear"));
         if clear.hovered() {
             p.circle_filled(c, 11., LINE);
         }

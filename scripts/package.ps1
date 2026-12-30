@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #Requires -Version 7.2
+param([switch]$Installer)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Set-Location (Split-Path -Parent $PSScriptRoot)
@@ -60,6 +61,51 @@ $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvarian
 Move-Item -LiteralPath $path -Destination (Join-Path $output $file) -Force
 "$hash  $file" | Set-Content -LiteralPath (Join-Path $output "$file.sha256") -Encoding ascii
 Write-Output "$file  SHA-256 $hash"
+if ($Installer) {
+    if ($IsWindows) {
+        $setup = "$name-setup.exe"
+        $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'
+        & $compiler '/V2' "/DVERSION=$($package.version)" "/DSTAGE=$stage" "/DOUTPUT=$temp\$setup" "$PSScriptRoot/setup.nsi"
+        if ($LASTEXITCODE) { throw 'NSIS build failed.' }
+        if ($env:GITHUB_ACTIONS -eq 'true') {
+            $installed = Join-Path $env:LOCALAPPDATA 'Programs/Hackintosh Installer'
+            if (Test-Path $installed) { throw 'Refusing to replace an existing installation.' }
+            $proc = Start-Process -FilePath "$temp/$setup" -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+            if ($proc.ExitCode) { throw 'Setup failed.' }
+            if ((Get-FileHash "$installed/$binary").Hash -ne (Get-FileHash "$stage/$binary").Hash) { throw 'Installed executable mismatch.' }
+            $proc = Start-Process -FilePath "$installed/uninstall.exe" -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+            if ($proc.ExitCode -or (Test-Path "$installed/$binary")) { throw 'Uninstall failed.' }
+        }
+    } else {
+        $setup = "$name.deb"
+        $deb = Join-Path $temp 'deb'
+        $doc = "$deb/usr/share/doc/hackintosh-installer"
+        $icons = "$deb/usr/share/icons/hicolor/256x256/apps"
+        New-Item -ItemType Directory -Force -Path "$deb/DEBIAN","$deb/usr/bin","$deb/usr/share/applications",$doc,$icons | Out-Null
+        Copy-Item "$stage/$binary" "$deb/usr/bin/"
+        Copy-Item "$stage/hackintosh-installer.desktop" "$deb/usr/share/applications/"
+        Copy-Item "$stage/logo.png" "$icons/hackintosh-installer.png"
+        Copy-Item "$stage/LICENSE" "$doc/copyright"
+        Copy-Item "$stage/*.txt" $doc
+        @(
+            'Package: hackintosh-installer'
+            "Version: $($package.version)"
+            'Architecture: amd64'
+            'Maintainer: Hackintosh Installer <berksemerci@users.noreply.github.com>'
+            'Depends: libc6, libgcc-s1, libgl1, libx11-6, libxkbcommon0, curl, util-linux'
+            'Description: Hardware compatibility and OpenCore EFI preparation assistant'
+        ) | Set-Content "$deb/DEBIAN/control" -Encoding ascii
+        dpkg-deb --root-owner-group --build $deb "$temp/$setup"
+        if ($LASTEXITCODE) { throw 'Debian build failed.' }
+        dpkg-deb --extract "$temp/$setup" "$check/deb"
+        if ($LASTEXITCODE -or (Get-FileHash "$check/deb/usr/bin/$binary").Hash -ne (Get-FileHash "$stage/$binary").Hash) { throw 'Debian binary check failed.' }
+        & "$check/deb/usr/bin/$binary" --lang en scan | Out-Null
+        if ($LASTEXITCODE) { throw 'Debian package scan failed.' }
+    }
+    $sum = (Get-FileHash "$temp/$setup").Hash.ToLowerInvariant()
+    Move-Item -LiteralPath "$temp/$setup" -Destination "$output/$setup" -Force
+    "$sum  $setup" | Set-Content "$output/$setup.sha256" -Encoding ascii
+}
 $scratch = Get-Item -LiteralPath $temp
 if ($scratch.Parent.FullName -eq $manifest.target_directory -and $scratch.Name -match '^bundle-[0-9a-f-]{36}$') {
     Remove-Item -LiteralPath $scratch.FullName -Recurse -Force

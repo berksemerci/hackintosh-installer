@@ -12,10 +12,20 @@ fn cpu(model: &str, target: Option<Version>) -> Value {
         return finding(
             model,
             "patch_required",
-            "AMD Vanilla çekirdek yamalarını işlemci ailesi, fiziksel çekirdek sayısı ve macOS sürümüne göre doğrulayın.",
+            crate::lang::pick(
+                "AMD Vanilla çekirdek yamalarını işlemci ailesi, fiziksel çekirdek sayısı ve macOS sürümüne göre doğrulayın.",
+                "Check AMD Vanilla kernel patches against CPU family, core count and macOS version.",
+            ),
         );
     }
-    let unknown = finding(model, "unknown", "İşlemci ailesi elle doğrulanmalı.");
+    let unknown = finding(
+        model,
+        "unknown",
+        crate::lang::pick(
+            "İşlemci ailesi elle doğrulanmalı.",
+            "Verify the CPU family manually.",
+        ),
+    );
     if !upper.contains("INTEL") {
         return unknown;
     }
@@ -36,17 +46,26 @@ fn cpu(model: &str, target: Option<Version>) -> Value {
         "2" | "3" if target.is_some_and(|v| v.major() >= 13) => finding(
             model,
             "above_maximum",
-            "Bu Core nesli için standart işlemci desteği Monterey ile sınırlı.",
+            crate::lang::pick(
+                "Bu Core nesli için standart işlemci desteği Monterey ile sınırlı.",
+                "Standard CPU support for this generation ends with Monterey.",
+            ),
         ),
         "2" | "3" => finding(
             model,
             "review",
-            "Sandy/Ivy Bridge için iGPU desteğini ve Monterey üst sınırını kontrol edin.",
+            crate::lang::pick(
+                "Sandy/Ivy Bridge için iGPU desteğini ve Monterey üst sınırını kontrol edin.",
+                "Check Sandy/Ivy Bridge iGPU support and the Monterey limit.",
+            ),
         ),
         "4" | "5" | "6" | "7" | "8" | "9" => finding(
             model,
             "candidate",
-            "Intel Core için masaüstü veya mobil platform kılavuzunu ve iGPU desteğini doğrulayın.",
+            crate::lang::pick(
+                "Intel Core için masaüstü veya mobil platform kılavuzunu ve iGPU desteğini doğrulayın.",
+                "Use the Intel Core guide for your desktop or mobile platform.",
+            ),
         ),
         "10" if digits == 5
             && matches!(&sku[digits..], "" | "K" | "KF" | "F" | "T" | "H" | "HK") =>
@@ -59,7 +78,10 @@ fn cpu(model: &str, target: Option<Version>) -> Value {
                 } else {
                     "candidate"
                 },
-                "Comet Lake S/H için en az macOS 10.15.4 gerekir.",
+                crate::lang::pick(
+                    "Comet Lake S/H için en az macOS 10.15.4 gerekir.",
+                    "Comet Lake S/H requires macOS 10.15.4 or later.",
+                ),
             );
             r["minimum_macos"] = json!(min.label());
             r
@@ -67,12 +89,18 @@ fn cpu(model: &str, target: Option<Version>) -> Value {
         "10" => finding(
             model,
             "review",
-            "Mobil işlemci için Ice Lake ve Comet Lake ayrımını doğrulayın.",
+            crate::lang::pick(
+                "Mobil işlemci için Ice Lake ve Comet Lake ayrımını doğrulayın.",
+                "Confirm whether the mobile CPU is Ice Lake or Comet Lake.",
+            ),
         ),
         "11" | "12" | "13" | "14" => finding(
             model,
             "review",
-            "Intel Core 11–14 için CPUID yapılandırması ve ayrı GPU desteğini kontrol edin. Yerleşik grafik desteğini varsaymayın.",
+            crate::lang::pick(
+                "Intel Core 11–14 için CPUID yapılandırması ve ayrı GPU desteğini kontrol edin. Yerleşik grafik desteğini varsaymayın.",
+                "Intel Core generations 11–14 require CPUID settings and supported discrete graphics.",
+            ),
         ),
         _ => return unknown,
     };
@@ -94,19 +122,26 @@ fn board(model: &str) -> Value {
                 continue;
             }
             let note = match chip {
-                "B550" | "A520" => {
-                    "ACPI tablolarında işlemci tanımlarını ve SSDT-CPUR gereksinimini kontrol edin."
-                }
-                "Z390" | "H370" | "B360" | "H310" => {
-                    "NVRAM ve SSDT-PMC gereksinimini gerçek yonga setine göre kontrol edin."
-                }
-                "B460" | "H470" | "Z490" => "USB denetleyicilerini ve port haritasını doğrulayın.",
-                "X570" | "B450" | "X470" => {
-                    "AMD platformu için ACPI tablolarını ve USB haritasını doğrulayın."
-                }
-                _ => {
-                    "Intel 600/700 serisinde işlemci, ACPI, USB ve ağ denetleyicilerini ayrı doğrulayın."
-                }
+                "B550" | "A520" => crate::lang::pick(
+                    "ACPI tablolarında işlemci tanımlarını ve SSDT-CPUR gereksinimini kontrol edin.",
+                    "Check ACPI processor definitions and the need for SSDT-CPUR.",
+                ),
+                "Z390" | "H370" | "B360" | "H310" => crate::lang::pick(
+                    "NVRAM ve SSDT-PMC gereksinimini gerçek yonga setine göre kontrol edin.",
+                    "Verify NVRAM and SSDT-PMC requirements for the actual chipset.",
+                ),
+                "B460" | "H470" | "Z490" => crate::lang::pick(
+                    "USB denetleyicilerini ve port haritasını doğrulayın.",
+                    "Check USB controllers and port mapping.",
+                ),
+                "X570" | "B450" | "X470" => crate::lang::pick(
+                    "AMD platformu için ACPI tablolarını ve USB haritasını doğrulayın.",
+                    "Review ACPI tables and USB mapping for AMD.",
+                ),
+                _ => crate::lang::pick(
+                    "Intel 600/700 serisinde işlemci, ACPI, USB ve ağ denetleyicilerini ayrı doğrulayın.",
+                    "Check CPU, ACPI, USB and networking for Intel 600/700 series boards.",
+                ),
             };
             let mut r = finding(model, "review", note);
             r["chipset_hint"] = json!(chip);
@@ -116,7 +151,10 @@ fn board(model: &str) -> Value {
     finding(
         model,
         "unknown",
-        "Anakart adından yonga seti belirlenemedi.",
+        crate::lang::pick(
+            "Anakart adından yonga seti belirlenemedi.",
+            "Could not determine the chipset from the board name.",
+        ),
     )
 }
 
@@ -132,22 +170,34 @@ fn disk(model: &str) -> Value {
     {
         (
             "risk",
-            "Bu disk ailesinde açılış sorunları görülebilir. Başka bir kurulum diski değerlendirin.",
+            crate::lang::pick(
+                "Bu disk ailesinde açılış sorunları görülebilir. Başka bir kurulum diski değerlendirin.",
+                "This drive family may cause boot issues. Consider another installation drive.",
+            ),
         )
     } else if key.contains("970EVOPLUS") {
         (
             "review",
-            "Samsung 970 EVO Plus firmware sürümünü üreticinin destek bilgileriyle karşılaştırın.",
+            crate::lang::pick(
+                "Samsung 970 EVO Plus firmware sürümünü üreticinin destek bilgileriyle karşılaştırın.",
+                "Compare Samsung 970 EVO Plus firmware with the manufacturer’s support information.",
+            ),
         )
     } else if key.contains("INTEL") && key.contains("600P") {
         (
             "risk",
-            "Intel 600p için NVMe kararlılık sorunlarını inceleyin.",
+            crate::lang::pick(
+                "Intel 600p için NVMe kararlılık sorunlarını inceleyin.",
+                "Review NVMe stability issues for Intel 600p.",
+            ),
         )
     } else {
         (
             "unknown",
-            "Disk modeli ve firmware uyumluluğu ayrıca doğrulanmalı.",
+            crate::lang::pick(
+                "Disk modeli ve firmware uyumluluğu ayrıca doğrulanmalı.",
+                "Verify drive model and firmware compatibility separately.",
+            ),
         )
     };
     finding(model, status, note)
@@ -172,15 +222,20 @@ pub fn assess(hw: &Value, target: Option<Version>) -> Result<Value> {
                 let kext = rule["kext"].as_str();
                 let note = match (rule["model"].as_str(), kext) {
                     (Some("I225-V"), _) if target.is_some_and(|v| v.major() >= 13) => {
-                        "macOS 13+ DriverKit sürücüsü için VT-d gereksinimini kontrol edin."
+                        crate::lang::pick(
+                            "macOS 13+ DriverKit sürücüsü için VT-d gereksinimini kontrol edin.",
+                            "Review VT-d requirements for the macOS 13+ DriverKit driver.",
+                        )
                     }
-                    (_, Some("itlwm")) => {
-                        "HeliPort gerekir. AirportItlwm ile birlikte yüklemeyin. Sürüm ve alt modeli doğrulayın."
-                    }
-                    (_, Some("IntelMausi")) => {
-                        "IntelMausi için kart revizyonunu ve VT-d yapılandırmasını doğrulayın."
-                    }
-                    _ => rule["note"].as_str().unwrap(),
+                    (_, Some("itlwm")) => crate::lang::pick(
+                        "HeliPort gerekir. AirportItlwm ile birlikte yüklemeyin. Sürüm ve alt modeli doğrulayın.",
+                        "Requires HeliPort. Do not use with AirportItlwm. Check the version and exact model.",
+                    ),
+                    (_, Some("IntelMausi")) => crate::lang::pick(
+                        "IntelMausi için kart revizyonunu ve VT-d yapılandırmasını doğrulayın.",
+                        "Check card revision and VT-d configuration for IntelMausi.",
+                    ),
+                    _ => rule[crate::lang::pick("note", "note_en")].as_str().unwrap(),
                 };
                 let mut r = finding(
                     rule["model"].as_str().unwrap(),
@@ -197,7 +252,10 @@ pub fn assess(hw: &Value, target: Option<Version>) -> Result<Value> {
                 finding(
                     &id,
                     "unknown",
-                    "Ağ denetleyicisi için sürücü elle doğrulanmalı.",
+                    crate::lang::pick(
+                        "Ağ denetleyicisi için sürücü elle doğrulanmalı.",
+                        "Verify the network controller driver manually.",
+                    ),
                 )
             };
             r["id"] = json!(id);
@@ -211,18 +269,34 @@ pub fn assess(hw: &Value, target: Option<Version>) -> Result<Value> {
                 "0104" => finding(
                     "RAID",
                     "risk",
-                    "RAID/RST altında disk görünmeyebilir. Mevcut sistemin açılışını etkileyebilecek BIOS değişikliklerinden önce yedek alın.",
+                    crate::lang::pick(
+                        "RAID/RST altında disk görünmeyebilir. Mevcut sistemin açılışını etkileyebilecek BIOS değişikliklerinden önce yedek alın.",
+                        "RAID/RST may hide the disk. Back up the current installation before changing storage mode.",
+                    ),
                 ),
-                "0106" => finding("SATA", "review", "BIOS içinde AHCI modunu doğrulayın."),
+                "0106" => finding(
+                    "SATA",
+                    "review",
+                    crate::lang::pick(
+                        "BIOS içinde AHCI modunu doğrulayın.",
+                        "Verify AHCI mode in BIOS.",
+                    ),
+                ),
                 "0108" => finding(
                     "NVM",
                     "review",
-                    "NVMe disk modeli ve firmware sürümünü doğrulayın.",
+                    crate::lang::pick(
+                        "NVMe disk modeli ve firmware sürümünü doğrulayın.",
+                        "Verify the NVMe drive model and firmware.",
+                    ),
                 ),
                 _ => finding(
                     &id,
                     "unknown",
-                    "Depolama denetleyicisi elle kontrol edilmeli.",
+                    crate::lang::pick(
+                        "Depolama denetleyicisi elle kontrol edilmeli.",
+                        "Review the storage controller manually.",
+                    ),
                 ),
             };
             r["id"] = json!(id);

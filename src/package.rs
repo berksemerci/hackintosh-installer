@@ -3,13 +3,15 @@ use super::{Path, Result, Value, fs};
 use sha2::{Digest, Sha256};
 use std::io::{self, Cursor};
 
-pub(crate) fn verify(bytes: &[u8], expected: &str) -> Result<()> {
-    let actual = Sha256::digest(bytes)
+pub(crate) fn digest(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect::<String>();
-    if actual != expected {
-        return Err("SHA-256 uyuşmuyor".into());
+        .collect::<String>()
+}
+pub(crate) fn verify(bytes: &[u8], expected: &str) -> Result<()> {
+    if digest(bytes) != expected {
+        return Err(crate::lang::pick("SHA-256 uyuşmuyor", "SHA-256 mismatch").into());
     }
     Ok(())
 }
@@ -30,6 +32,7 @@ pub(crate) fn extract(name: &str, bytes: &[u8], root: &Path) -> Result<()> {
                 "X64/EFI/BOOT/BOOTx64.efi"
                 | "X64/EFI/OC/OpenCore.efi"
                 | "X64/EFI/OC/Drivers/OpenRuntime.efi"
+                | "X64/EFI/OC/Drivers/OpenNetworkBoot.efi"
                 | "X64/EFI/OC/Drivers/OpenHfsPlus.efi" => path[4..].to_owned(),
                 _ => continue,
             }
@@ -44,7 +47,9 @@ pub(crate) fn extract(name: &str, bytes: &[u8], root: &Path) -> Result<()> {
                 || tail.contains(['\\', ':'])
                 || tail.split('/').any(|s| matches!(s, "." | ".." | ""))
             {
-                return Err("Geçersiz arşiv yolu".into());
+                return Err(
+                    crate::lang::pick("Geçersiz arşiv yolu", "Invalid archive path").into(),
+                );
             }
             format!("EFI/OC/Kexts/{marker}{tail}")
         };
@@ -54,17 +59,34 @@ pub(crate) fn extract(name: &str, bytes: &[u8], root: &Path) -> Result<()> {
         written.push(dest);
     }
     if name == "OpenCore" {
-        if written.len() != 5 {
-            return Err("Eksik OpenCore arşivi".into());
+        if written.len() != 6 {
+            return Err(
+                crate::lang::pick("Eksik OpenCore arşivi", "Incomplete OpenCore archive").into(),
+            );
         }
     } else {
         for tail in ["Info.plist".to_owned(), format!("MacOS/{name}")] {
             if !written.contains(&format!("EFI/OC/Kexts/{marker}Contents/{tail}")) {
-                return Err(format!("Eksik kext: {name}").into());
+                return Err(
+                    crate::local_format!("Eksik kext: {name}", "Missing kext: {name}").into(),
+                );
             }
         }
     }
     Ok(())
+}
+
+pub fn archive(root: &Path) -> Result<Vec<u8>> {
+    let catalog: Value = serde_json::from_str(include_str!("../catalog.json"))?;
+    let oc = &catalog["OpenCore"];
+    let path = root.join("OpenCore.zip");
+    let bytes = if path.exists() {
+        fs::read(path)?
+    } else {
+        download(oc)?
+    };
+    verify(&bytes, oc["sha256"].as_str().ok_or("OpenCore SHA-256")?)?;
+    Ok(bytes)
 }
 
 pub fn prepare(plan: &Value, root: &Path) -> Result<()> {
@@ -73,15 +95,23 @@ pub fn prepare(plan: &Value, root: &Path) -> Result<()> {
 
 pub fn prepare_with(plan: &Value, root: &Path, progress: impl Fn(&str)) -> Result<()> {
     if std::env::consts::ARCH != "x86_64" {
-        return Err("Yalnız x86_64 destekleniyor".into());
+        return Err(
+            crate::lang::pick("Yalnız x86_64 destekleniyor", "Only x86_64 is supported").into(),
+        );
     }
     fs::create_dir(root)?;
     let draft = root.join("incomplete");
     fs::create_dir(&draft)?;
     fs::write(draft.join("report.json"), serde_json::to_vec_pretty(plan)?)?;
     let mut archive = None;
-    for (name, entry) in plan["packages"].as_object().ok_or("Katalog")? {
-        progress(&format!("{name} indiriliyor ve doğrulanıyor…"));
+    for (name, entry) in plan["packages"]
+        .as_object()
+        .ok_or(crate::lang::pick("Katalog", "Catalog"))?
+    {
+        progress(&crate::local_format!(
+            "{name} indiriliyor ve doğrulanıyor…",
+            "Downloading and verifying {name}…"
+        ));
         eprintln!("{name} {}", entry["version"]);
         let bytes = download(entry)?;
         extract(name, &bytes, &draft)?;
@@ -90,7 +120,10 @@ pub fn prepare_with(plan: &Value, root: &Path, progress: impl Fn(&str)) -> Resul
             archive = Some(bytes);
         }
     }
-    progress("ACPI, SMBIOS ve config.plist hazırlanıyor…");
+    progress(crate::lang::pick(
+        "ACPI, SMBIOS ve config.plist hazırlanıyor…",
+        "Preparing ACPI, SMBIOS and config.plist…",
+    ));
     finish(
         plan,
         root,
@@ -148,12 +181,21 @@ fn finish(
     )?;
     println!("{}", result?);
     fs::write(
-        draft.join("Kurulum-Rehberi.txt"),
+        draft.join(crate::lang::pick(
+            "Kurulum-Rehberi.txt",
+            "Installation-Guide.txt",
+        )),
         crate::guide::document(plan, &[false; 7]),
     )?;
 
     fs::rename(draft, root.join("draft"))?;
-    println!("Taslak hazır. Önyükleme için uygun değil. draft/report.json dosyasını inceleyin.");
+    println!(
+        "{}",
+        crate::local_format!(
+            "Taslak hazır. Önyükleme için uygun değil. draft/report.json dosyasını inceleyin.",
+            "Draft created. Review draft/report.json before attempting to boot."
+        )
+    );
     Ok(())
 }
 
@@ -248,7 +290,13 @@ mod tests {
             let stage = root.join("incomplete");
             fs::create_dir(&stage)?;
             let hw = json!({"chassis_type":chassis,"board":board,"cpu":cpu,"pci":[{"class":"0300","id":gpu},{"class":"0200","id":network},{"class":"0280","id":"8086:2725"}]});
-            let plan = crate::evaluate(&hw, Some(crate::graphics::Version::parse("13.0")?))?;
+            let mut plan = crate::evaluate(&hw, Some(crate::graphics::Version::parse("13.0")?))?;
+            let network = board == "Z390";
+            if network {
+                crate::bundle::check(&plan)?;
+                plan["network_boot"] = "https://boot.example.org/installer".into();
+                fs::write(stage.join("OpenCore.zip"), &oc)?;
+            }
             for (name, v) in plan["packages"].as_object().unwrap() {
                 let data = fs::read(format!("target/{name}.zip"))?;
                 verify(&data, v["sha256"].as_str().unwrap())?;
@@ -262,6 +310,11 @@ mod tests {
             })?;
             let draft = root.join("draft");
             crate::efi::validate(&draft.join("EFI"), &oc)?;
+            if network {
+                let img = draft.join("OpenCore.img");
+                crate::media::build(&draft, &img, false, |_| {})?;
+                assert!(img.metadata()?.len() >= 128 * 1024 * 1024);
+            }
             let path = draft.join("EFI/OC/config.plist");
             let report: Value = serde_json::from_slice(&fs::read(draft.join("report.json"))?)?;
             assert_eq!(report["validation"]["passed"], true);
@@ -279,12 +332,28 @@ mod tests {
                 kernel["Add"].as_array().unwrap().len(),
                 plan["packages"].as_object().unwrap().len() - 1
             );
+            let drivers = top["UEFI"].as_dictionary().unwrap()["Drivers"]
+                .as_array()
+                .unwrap();
+            assert_eq!(drivers.len(), if network { 3 } else { 2 });
+            if network {
+                let driver = drivers[2].as_dictionary().unwrap();
+                assert_eq!(driver["Path"].as_string(), Some("OpenNetworkBoot.efi"));
+                assert_eq!(
+                    driver["Arguments"].as_string(),
+                    Some("https uri=https://boot.example.org/installer")
+                );
+            }
+            let misc = top["Misc"].as_dictionary().unwrap();
+            let security = misc["Security"].as_dictionary().unwrap();
             assert_eq!(
-                top["UEFI"].as_dictionary().unwrap()["Drivers"]
-                    .as_array()
-                    .unwrap()
-                    .len(),
-                2
+                security["ScanPolicy"].as_unsigned_integer().unwrap() & 0x00200600,
+                0x00200600
+            );
+            assert_eq!(security["DmgLoading"].as_string(), Some("Signed"));
+            assert_eq!(
+                misc["Boot"].as_dictionary().unwrap()["HideAuxiliary"].as_boolean(),
+                Some(false)
             );
             let acpi = top["ACPI"].as_dictionary().unwrap()["Add"]
                 .as_array()

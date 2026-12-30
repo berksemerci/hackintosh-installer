@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use std::{error::Error, fs, path::Path};
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 mod advisor;
+mod bundle;
 mod compat;
 mod config;
 mod efi;
@@ -14,10 +15,12 @@ mod graphics;
 #[cfg(feature = "gui")]
 mod gui;
 mod guide;
+mod lang;
 mod media;
 mod package;
 mod platform;
-mod recovery;
+#[cfg(feature = "gui")]
+mod update;
 use graphics::Version;
 
 fn command(exe: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
@@ -150,11 +153,15 @@ fn analyze_profile(hw: &Value, target: Option<Version>) -> Result<Value> {
     let pci = hw["pci"]
         .as_array()
         .filter(|a| !a.is_empty())
-        .ok_or("PCI aygıtı bulunamadı")?;
+        .ok_or(crate::lang::pick(
+            "PCI aygıtı bulunamadı",
+            "No PCI devices found",
+        ))?;
     let mut names = vec!["OpenCore", "Lilu", "VirtualSMC"];
-    let mut notes = vec![
+    let mut notes = vec![crate::lang::pick(
         "Taslak önyüklemeye hazır değildir. CPU, macOS sürümü, ACPI, USB haritası, SMBIOS ve config.plist elle doğrulanmalı.",
-    ];
+        "The draft is not ready to boot. Verify CPU, macOS version, ACPI, USB mapping, SMBIOS and config.plist manually.",
+    )];
     let compatibility = compat::assess(hw, target)?;
     for key in ["ethernet", "wifi"] {
         for row in compatibility[key].as_array().unwrap() {
@@ -181,13 +188,19 @@ fn analyze_profile(hw: &Value, target: Option<Version>) -> Result<Value> {
         .iter()
         .any(|d| d["class"].as_str().is_some_and(|c| c.starts_with("03")))
     {
-        notes.push("PCI ekran kartı algılanmadı. Grafik desteği doğrulanamadı.");
+        notes.push(crate::lang::pick(
+            "PCI ekran kartı algılanmadı. Grafik desteği doğrulanamadı.",
+            "No PCI GPU detected. Verify graphics support manually.",
+        ));
     }
     for dev in pci {
         let id = dev["id"].as_str().ok_or("PCI ID")?;
         let class = dev["class"].as_str().ok_or("PCI class")?;
         match (class, id) {
-            ("0403", _) => notes.push("AppleALC için ses codec ve layout-id doğrulanmalı."),
+            ("0403", _) => notes.push(crate::lang::pick(
+                "AppleALC için ses codec ve layout-id doğrulanmalı.",
+                "Verify the audio codec and layout-id for AppleALC.",
+            )),
             _ if class.starts_with("03") => {
                 let (mut row, select, mut note) = graphics::assess(id, target);
                 row["name"] = dev["name"].clone();
@@ -197,7 +210,10 @@ fn analyze_profile(hw: &Value, target: Option<Version>) -> Result<Value> {
                             .as_str()
                             .is_some_and(|n| n.to_ascii_uppercase().contains("RTX")))
                 {
-                    note = "GeForce RTX için macOS grafik hızlandırma sürücüsü yok.";
+                    note = crate::lang::pick(
+                        "GeForce RTX için macOS grafik hızlandırma sürücüsü yok.",
+                        "GeForce RTX has no macOS graphics acceleration driver.",
+                    );
                     row["status"] = json!("unsupported");
                     row["note"] = json!(note);
                 }
@@ -219,15 +235,18 @@ fn analyze_profile(hw: &Value, target: Option<Version>) -> Result<Value> {
     }
     let platform = platform::plan(hw, &compatibility, &graphics, target)?;
     match platform["smbios"]["status"].as_str() {
-        Some("manual") => {
-            notes.push("SMBIOS profili belirlenemedi. PlatformInfo otomasyonu kapalı.")
-        }
-        Some("target_mismatch") => {
-            notes.push("SMBIOS adayı hedef macOS sürümünü desteklemiyor. Kimlik üretilmedi.")
-        }
-        _ if target.is_none() => {
-            notes.push("Hedef sürüm belirtilmedi. SMBIOS sürüm sınırlarını kontrol edin.")
-        }
+        Some("manual") => notes.push(crate::lang::pick(
+            "SMBIOS profili belirlenemedi. PlatformInfo otomasyonu kapalı.",
+            "No SMBIOS profile found. Automatic PlatformInfo generation is disabled.",
+        )),
+        Some("target_mismatch") => notes.push(crate::lang::pick(
+            "SMBIOS adayı hedef macOS sürümünü desteklemiyor. Kimlik üretilmedi.",
+            "The proposed SMBIOS does not support the target macOS. No identity was generated.",
+        )),
+        _ if target.is_none() => notes.push(crate::lang::pick(
+            "Hedef sürüm belirtilmedi. SMBIOS sürüm sınırlarını kontrol edin.",
+            "No target version selected. Check SMBIOS version limits.",
+        )),
         _ => (),
     }
     Ok(
@@ -236,7 +255,17 @@ fn analyze_profile(hw: &Value, target: Option<Version>) -> Result<Value> {
 }
 
 fn main() -> Result<()> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let mut args: Vec<_> = std::env::args().skip(1).collect();
+    let mut english = lang::Preferences::load().english;
+    if args.first().is_some_and(|s| s == "--lang") {
+        english = match args.get(1).map(String::as_str) {
+            Some("en") => true,
+            Some("tr") => false,
+            _ => return Err("--lang tr|en".into()),
+        };
+        args.drain(0..2);
+    }
+    lang::set(english);
 
     #[cfg(feature = "gui")]
     if args.is_empty() || args == ["gui"] {
@@ -250,21 +279,16 @@ fn main() -> Result<()> {
             AttachConsole(ATTACH_PARENT_PROCESS);
         }
     }
-    if let [cmd, folder] = args.as_slice()
-        && cmd == "recovery"
-    {
-        let root = Path::new(folder);
-        recovery::run(root, &recovery::archive(root)?, true)?;
-        println!("Recovery indirildi ve doğrulandı.");
-        return Ok(());
-    }
     if let [cmd, root, dest] = args.as_slice()
         && matches!(cmd.as_str(), "image" | "usb")
     {
         media::build(Path::new(root), Path::new(dest), cmd == "usb", |s| {
             println!("{s}")
         })?;
-        println!("Medya doğrulandı.");
+        println!(
+            "{}",
+            crate::local_format!("Medya doğrulandı.", "Media verified.")
+        );
         return Ok(());
     }
     if args.first().is_some_and(|s| s.starts_with("efi-")) {
@@ -272,7 +296,10 @@ fn main() -> Result<()> {
         let find = |s: &String| {
             list.iter()
                 .find(|v| v.root == Path::new(s))
-                .ok_or("Bölüm bulunamadı. efi-list ile kontrol edin.")
+                .ok_or(crate::lang::pick(
+                    "Bölüm bulunamadı. efi-list ile kontrol edin.",
+                    "Partition not found. Check efi-list.",
+                ))
         };
         let (src,dst,job)=match args.as_slice(){
             [cmd] if cmd=="efi-list"=>{
@@ -287,13 +314,19 @@ fn main() -> Result<()> {
                 let v=find(path)?;
                 (v,v,efi::Job::Update{core:mode!="kexts",kexts:mode!="core"})
             }
-            _=>return Err("efi-list | efi-copy <usb> <esp> --confirm | efi-update <kök> <core|kexts|all> --confirm".into())
+            _=>return Err(crate::lang::pick("efi-list | efi-copy <usb> <esp> --confirm | efi-update <kök> <core|kexts|all> --confirm", "efi-list | efi-copy <usb> <esp> --confirm | efi-update <root> <core|kexts|all> --confirm").into())
         };
         println!("{}", efi::apply(src, dst, job, |s| println!("{s}"))?);
         return Ok(());
     }
     if args == ["disks"] {
-        println!("DİKKAT: format-usb seçilen diskin tüm bölümlerini siler.");
+        println!(
+            "{}",
+            crate::local_format!(
+                "DİKKAT: format-usb seçilen diskin tüm bölümlerini siler.",
+                "WARNING: format-usb erases all partitions on the selected drive."
+            )
+        );
         for disk in media::format::disks()? {
             println!("{}   {}", disk.label(), disk.code());
         }
@@ -306,11 +339,28 @@ fn main() -> Result<()> {
         let list = media::format::disks()?;
         let matches: Vec<_> = list.iter().filter(|d| d.code() == *code).collect();
         let [disk] = matches.as_slice() else {
-            return Err("Tek bir USB seçmek için disks çıktısındaki silme kodu gerekli.".into());
+            return Err(crate::lang::pick(
+                "Tek bir USB seçmek için disks çıktısındaki silme kodu gerekli.",
+                "Select one USB disk using the erase code shown by disks.",
+            )
+            .into());
         };
-        println!("TÜM BÖLÜMLER SİLİNECEK: {}", disk.label());
+        println!(
+            "{}",
+            crate::local_format!(
+                "TÜM BÖLÜMLER SİLİNECEK: {}",
+                "ALL PARTITIONS WILL BE ERASED: {}",
+                disk.label()
+            )
+        );
         media::format::prepare(Path::new(root), disk, code, |s| println!("{s}"))?;
-        println!("USB doğrulandı. Güvenle çıkarıp yeniden takın.");
+        println!(
+            "{}",
+            crate::local_format!(
+                "USB doğrulandı. Güvenle çıkarıp yeniden takın.",
+                "USB verified. Safely eject and reconnect it."
+            )
+        );
         return Ok(());
     }
     if args == ["drives"] {
@@ -319,11 +369,34 @@ fn main() -> Result<()> {
         }
         return Ok(());
     }
-    const HELP: &str = "hackintosh-installer disks | format-usb <draft> --erase <SIL-kodu> (tüm disk silinir)\nhackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-kökü>\nhackintosh-installer recovery <draft>\nhackintosh-installer gui (GUI özelliğiyle)\nhackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]";
+    let help_text = crate::lang::pick(
+        "hackintosh-installer disks | format-usb <draft> --erase <SIL-kodu> (tüm disk silinir)\nhackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-kökü>\nhackintosh-installer bundle <folder> [--boot-url <https-url>] [--macos 15.0]\nhackintosh-installer gui (GUI özelliğiyle)\nhackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]",
+        "hackintosh-installer disks | format-usb <draft> --erase <SIL-code> (erases entire disk)\nhackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-root>\nhackintosh-installer bundle <folder> [--boot-url <https-url>] [--macos 15.0]\nhackintosh-installer gui (GUI builds)\nhackintosh-installer scan | analyze <report.json> | prepare <new-folder> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]",
+    );
     let (args, mut target) = match args.as_slice() {
         [rest @ .., flag, v] if flag == "--macos" => (rest, Some(Version::parse(v)?)),
         other => (other, None),
     };
+    if let [cmd, folder, options @ ..] = args
+        && cmd == "bundle"
+    {
+        let network = match options {
+            [] => None,
+            [flag, url] if flag == "--boot-url" => Some(url.as_str()),
+            _ => return Err(help_text.into()),
+        };
+        let hw = scan()?;
+        if target.is_none() {
+            let base = evaluate(&hw, None)?;
+            target = base["advice"]["recommended"]
+                .as_str()
+                .map(Version::parse)
+                .transpose()?;
+        }
+        let plan = evaluate(&hw, target)?;
+        bundle::create(&plan, Path::new(folder), network, |s| println!("{s}"))?;
+        return Ok(());
+    }
     if let [cmd, file, rest @ ..] = args
         && cmd == "validate"
         && target.is_none()
@@ -333,7 +406,7 @@ fn main() -> Result<()> {
                 &serde_json::from_str::<Value>(include_str!("../catalog.json"))?["OpenCore"],
             )?,
             [zip] => fs::read(zip)?,
-            _ => return Err(HELP.into()),
+            _ => return Err(help_text.into()),
         };
         print!("{}", config::validate(&bytes, Path::new(file), None)?);
         return Ok(());
@@ -354,14 +427,14 @@ fn main() -> Result<()> {
             report["hardware"].clone()
         }
         [] => {
-            println!("{HELP}");
+            println!("hackintosh-installer --lang tr|en <command>\n{help_text}");
             return Ok(());
         }
         [cmd] if cmd == "--help" => {
-            println!("{HELP}");
+            println!("hackintosh-installer --lang tr|en <command>\n{help_text}");
             return Ok(());
         }
-        _ => return Err(HELP.into()),
+        _ => return Err(help_text.into()),
     };
     println!("{}", serde_json::to_string_pretty(&evaluate(&hw, target)?)?);
     Ok(())
