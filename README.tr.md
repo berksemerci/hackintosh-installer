@@ -2,9 +2,24 @@
 
 Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v1.0.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
 
+## v1.0.0 indir
+
+Sisteminize uygun paketi ve aynı satırdaki SHA-256 dosyasını indirin. Kurulumdan önce [İngilizce sürüm notlarındaki](https://github.com/berksemerci/hackintosh-installer/releases/tag/v1.0.0) komutlarla dosyayı doğrulayın. v0.9.0 kullanıyorsanız v1.0.0 sürümünü elle kurun. Uygulama içi güncelleme bu sürümle başlar.
+
+| Platform | Paket | İndir | Doğrulama |
+| --- | --- | --- |
+| Windows x86-64 | Kurulum | [EXE](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64-setup.exe) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64-setup.exe.sha256) |
+| Windows x86-64 | Taşınabilir | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64.zip.sha256) |
+| Debian / Ubuntu x86-64 | Kurulum | [DEB](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.deb) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.deb.sha256) |
+| Linux x86-64 | Taşınabilir | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.tar.gz.sha256) |
+
+- **Windows** — EXE kurucusu mevcut kullanıcı için uygulamayı yükler ve Başlat menüsüne kısayol ekler. Taşınabilir sürüm için ZIP arşivini açıp `hackintosh-installer.exe` dosyasını çalıştırın.
+- **Debian / Ubuntu** — İndirme klasöründe `sudo apt install ./hackintosh-installer-1.0.0-linux-x86_64.deb` komutunu çalıştırın. Sonraki güncellemeleri paket yöneticisi üzerinden yapın.
+- **Taşınabilir Linux** — TAR.GZ arşivini açıp uygulama klasöründe `./hackintosh-installer gui` komutunu çalıştırın.
+
 ## v1.0 • Dil ve uygulama güncellemeleri
 
-Bu özellikler `main` dalındaki v1.0 kaynak kodunda ve [GitHub Actions paketlerinde](https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml?query=branch%3Amain) bulunur. Aşağıdaki v0.9.0 sürümü bu özelliklerden önce yayımlandı.
+Türkçe ve İngilizce dil seçenekleri hem kurulum paketlerinde hem taşınabilir sürümlerde bulunur.
 
 - **Ayarlar → Dil / Language** üzerinden Türkçe veya İngilizce seçin. Arayüz, donanım önerileri ve yeni rehberler seçilen dilde gösterilir. Tek komut için `hackintosh-installer --lang en scan` veya `hackintosh-installer --lang tr scan` kullanabilirsiniz.
 - Grafik arayüz açılışta GitHub Releases üzerinden kararlı sürümleri denetler. Bu denetimi kapatabilir veya **Şimdi denetle** düğmesini kullanabilirsiniz. Donanım raporu GitHub’a gönderilmez.
@@ -12,17 +27,6 @@ Bu özellikler `main` dalındaki v1.0 kaynak kodunda ve [GitHub Actions paketler
 - Tercihler Windows’ta `%APPDATA%\hackintosh-installer\settings.json`, Linux’ta `$XDG_CONFIG_HOME/hackintosh-installer/settings.json` altında tutulur. Linux’ta varsayılan konum `~/.config/hackintosh-installer/settings.json` olur.
 
 ![Ayarlar](docs/settings.png)
-
-## v0.9.0 indir
-
-İşletim sisteminize uygun arşivi ve SHA-256 dosyasını aynı klasöre indirin. Arşivi açmadan önce [İngilizce sürüm notlarındaki](https://github.com/berksemerci/hackintosh-installer/releases/tag/v0.9.0) komutlarla dosyayı doğrulayın.
-
-| Platform | İndir | Sağlama toplamı | Arşivi açtıktan sonra |
-| --- | --- | --- | --- |
-| Windows x86-64 | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip.sha256) | `hackintosh-installer.exe` dosyasını çalıştırın. |
-| Linux x86-64 | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz.sha256) | Uygulama klasöründe `./hackintosh-installer gui` komutunu çalıştırın. |
-
-Yukarıdaki bağlantılar v0.9.0 içindir. v1.0 için GitHub Actions paketini açın. Windows üzerinde kullanıcıya özel `-setup.exe` kurucusunu çalıştırın. Debian/Ubuntu üzerinde `sudo apt install ./hackintosh-installer-1.0.0-linux-x86_64.deb` komutuyla kurun. Sistem paketini yeni DEB dosyasıyla güncelleyin. Taşınabilir ZIP ve TAR.GZ sürümleri de mevcuttur.
 
 ## v0.9 • Kurulum sonrası EFI bakımı
 

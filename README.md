@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml"><img alt="Windows and Linux CI" src="https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/berksemerci/hackintosh-installer/releases/tag/v0.9.0"><img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-5354bb"></a>
+  <a href="https://github.com/berksemerci/hackintosh-installer/releases/tag/v1.0.0"><img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-5354bb"></a>
   <img alt="Windows and Linux x86-64" src="https://img.shields.io/badge/Windows_%C2%B7_Linux-x86__64-167e83">
   <a href="https://github.com/acidanthera/OpenCorePkg/tree/1.0.8"><img alt="OpenCore 1.0.8" src="https://img.shields.io/badge/OpenCore-1.0.8-374664"></a>
   <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-405d91"></a>
@@ -24,23 +24,20 @@
 
 ## Quick start
 
-### Download v0.9.0 (stable)
+### Download v1.0.0
 
-Download the archive and matching checksum for your platform. See the [release notes](https://github.com/berksemerci/hackintosh-installer/releases/tag/v0.9.0) for verification commands and changes in this version.
+Choose one package and its matching checksum. The [English release notes](https://github.com/berksemerci/hackintosh-installer/releases/tag/v1.0.0) include verification commands for each platform. If you use v0.9.0, install v1.0.0 manually to enable future in-app updates.
 
-| Platform | Download | Checksum | Start after extracting |
-| --- | --- | --- | --- |
-| Windows x86-64 | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip.sha256) | Double-click `hackintosh-installer.exe`. |
-| Linux x86-64 | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz.sha256) | Run `./hackintosh-installer gui` in the application folder. |
+| Platform | Package | Download | Checksum |
+| --- | --- | --- |
+| Windows x86-64 | Installer | [EXE](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64-setup.exe) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64-setup.exe.sha256) |
+| Windows x86-64 | Portable | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64.zip.sha256) |
+| Debian / Ubuntu x86-64 | Installer | [DEB](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.deb) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.deb.sha256) |
+| Linux x86-64 | Portable | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.tar.gz.sha256) |
 
-The v0.9.0 archives are historical builds. For EFI-only media, language settings and native installers, use the v1.0 main build below.
-
-### Install v1.0 from the main branch
-
-Download a [successful main build](https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml?query=branch%3Amain) and extract the GitHub artifact. Verify the SHA-256 checksum for the file you choose.
-
-- **Windows** — Run the per-user `-setup.exe` installer or extract the portable ZIP. Setup creates a Start menu shortcut and an uninstaller.
-- **Debian and Ubuntu x86-64** — Run `sudo apt install ./hackintosh-installer-1.0.0-linux-x86_64.deb` in the extracted folder. Upgrade system installations with a new DEB. Other compatible Linux systems can use the portable TAR.GZ.
+- **Windows** — Run Setup for a per-user installation with a Start menu shortcut, or extract the ZIP and open `hackintosh-installer.exe`.
+- **Debian / Ubuntu** — Run `sudo apt install ./hackintosh-installer-1.0.0-linux-x86_64.deb` in the download directory. Use the package manager for future upgrades.
+- **Portable Linux** — Extract the TAR.GZ and run `./hackintosh-installer gui` from the extracted folder.
 
 ### Build from source
 
@@ -65,7 +62,7 @@ After building, launch `target\release\hackintosh-installer.exe` on Windows or `
 
 ## Language and app updates
 
-The **v1.0 source build** supports English and Turkish. The v0.9.0 download above predates these features. Build from source or download a successful [main build](https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml?query=branch%3Amain) to try them.
+English and Turkish are available in both installed and portable builds.
 
 ![Language and application update preferences](docs/en/settings.png)
 
