@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml"><img alt="Windows and Linux CI" src="https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/berksemerci/hackintosh-installer/releases/tag/v1.0.0"><img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-5354bb"></a>
+  <a href="https://github.com/berksemerci/hackintosh-installer/releases/tag/v1.1.0"><img alt="Version 1.1.0" src="https://img.shields.io/badge/version-1.1.0-5354bb"></a>
   <img alt="Windows and Linux x86-64" src="https://img.shields.io/badge/Windows_%C2%B7_Linux-x86__64-167e83">
   <a href="https://github.com/acidanthera/OpenCorePkg/tree/1.0.8"><img alt="OpenCore 1.0.8" src="https://img.shields.io/badge/OpenCore-1.0.8-374664"></a>
   <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-405d91"></a>
@@ -24,19 +24,19 @@
 
 ## Quick start
 
-### Download v1.0.0
+### Download v1.1.0
 
-Choose one package and its matching checksum. The [English release notes](https://github.com/berksemerci/hackintosh-installer/releases/tag/v1.0.0) include verification commands for each platform. If you use v0.9.0, install v1.0.0 manually to enable future in-app updates.
+Choose one package and its matching checksum. The [English release notes](https://github.com/berksemerci/hackintosh-installer/releases/tag/v1.1.0) include verification commands for each platform. If you use v0.9.0, install v1.1.0 manually to enable future in-app updates.
 
 | Platform | Package | Download | Checksum |
 | --- | --- | --- |
-| Windows x86-64 | Installer | [EXE](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64-setup.exe) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64-setup.exe.sha256) |
-| Windows x86-64 | Portable | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-windows-x86_64.zip.sha256) |
-| Debian / Ubuntu x86-64 | Installer | [DEB](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.deb) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.deb.sha256) |
-| Linux x86-64 | Portable | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.0.0/hackintosh-installer-1.0.0-linux-x86_64.tar.gz.sha256) |
+| Windows x86-64 | Installer | [EXE](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.1.0/hackintosh-installer-1.1.0-windows-x86_64-setup.exe) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.1.0/hackintosh-installer-1.1.0-windows-x86_64-setup.exe.sha256) |
+| Windows x86-64 | Portable | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.1.0/hackintosh-installer-1.1.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.1.0/hackintosh-installer-1.1.0-windows-x86_64.zip.sha256) |
+| Debian / Ubuntu x86-64 | Installer | [DEB](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.1.0/hackintosh-installer-1.1.0-linux-x86_64.deb) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.1.0/hackintosh-installer-1.1.0-linux-x86_64.deb.sha256) |
+| Linux x86-64 | Portable | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.1.0/hackintosh-installer-1.1.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v1.1.0/hackintosh-installer-1.1.0-linux-x86_64.tar.gz.sha256) |
 
 - **Windows** — Run Setup for a per-user installation with a Start menu shortcut, or extract the ZIP and open `hackintosh-installer.exe`.
-- **Debian / Ubuntu** — Run `sudo apt install ./hackintosh-installer-1.0.0-linux-x86_64.deb` in the download directory. Use the package manager for future upgrades.
+- **Debian / Ubuntu** — Run `sudo apt install ./hackintosh-installer-1.1.0-linux-x86_64.deb` in the download directory. Use the package manager for future upgrades.
 - **Portable Linux** — Extract the TAR.GZ and run `./hackintosh-installer gui` from the extracted folder.
 
 ### Build from source
@@ -89,7 +89,7 @@ These v1.0 screens use a sample Intel Core i7-9700K, Z390 and Radeon RX 6600 con
 
 Under **EFI setup**, choose a macOS target and a new output folder. For a matching hardware profile, enable **Also create a verified OpenCore.img** to build and verify an MBR/FAT32 boot image. If the profile is blocked or needs manual changes, prepare and review the EFI draft first.
 
-**The v1.0 app never downloads macOS or a DMG.** Offline installation requires a separate installer you already have. The USB does not install macOS by itself.
+**The app never downloads macOS or a DMG.** Offline installation requires a separate installer you already have. The USB does not install macOS by itself.
 
 For [OpenNetworkBoot](https://dortania.github.io/docs/release/Configuration.html#opennetworkboot), enable **UEFI HTTPS network boot**. Supply an HTTPS boot URL from a trusted server or leave the field blank for a DHCP-provided boot URL. The address is stored in the EFI configuration. Never enter credentials. UEFI must support the network adapter and trust the server certificate. OpenCore can load an image and matching chunklist at boot from a configured source. It does not discover Apple download URLs automatically.
 
@@ -108,7 +108,7 @@ Automatic formatting supports USB devices with a readable serial number, 512-byt
 
 Wait for SHA-256 verification. Reconnect the drive. Choose the USB in the UEFI menu, then select your separate installer or configured network boot entry.
 
-### Network Recovery in v1.1 (main)
+### Network Recovery in v1.1
 
 Replace the example host with a trusted HTTPS server that already serves matching `BaseSystem.dmg` and signed `BaseSystem.chunklist` files. A trailing slash adds `BaseSystem.dmg` to a directory path. The app writes the URI to the EFI without contacting the server. With DHCP, advertise the full HTTPS file URI.
 
