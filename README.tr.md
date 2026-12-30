@@ -2,12 +2,14 @@
 
 Windows ve Linux x86_64 için Rust ile yazılmış OpenCore hazırlık asistanı. v0.9.0 masaüstü sihirbazı açılışta donanımı tarar, dokuz macOS hedefini karşılaştırır ve seçiminize göre ayrı bir klasörde EFI taslağı oluşturur.
 
-## Hazır paketler
+## v0.9.0 indir
 
-GitHub hesabınızla [Windows ve Linux derlemelerini](https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml?query=branch%3Amain) açın. **Artifacts** bölümü bulunan başarılı bir çalıştırmadan sisteminize uygun paketi indirin. Dış ZIP dosyasını açınca uygulama arşivi ve SHA-256 özeti çıkar. Bunlar geçici `main` derlemeleridir.
+İşletim sisteminize uygun arşivi ve SHA-256 dosyasını aynı klasöre indirin. Arşivi açmadan önce [İngilizce sürüm notlarındaki](https://github.com/berksemerci/hackintosh-installer/releases/tag/v0.9.0) komutlarla dosyayı doğrulayın.
 
-- Windows üzerinde PowerShell ile `Get-FileHash *.zip` sonucunu `Get-Content *.sha256` ile karşılaştırın. İçteki ZIP dosyasını çıkarıp `hackintosh-installer.exe` uygulamasını açın.
-- Linux üzerinde `sha256sum -c *.sha256` ile doğrulayın. TAR.GZ arşivini açıp uygulama klasöründe `./hackintosh-installer gui` çalıştırın.
+| Platform | İndir | Sağlama toplamı | Arşivi açtıktan sonra |
+| --- | --- | --- | --- |
+| Windows x86-64 | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip.sha256) | `hackintosh-installer.exe` dosyasını çalıştırın. |
+| Linux x86-64 | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz.sha256) | Uygulama klasöründe `./hackintosh-installer gui` komutunu çalıştırın. |
 
 İndirmeler için curl ve Recovery için Python 3.8 veya üzeri gerekir. Kendi paketinizi PowerShell 7.2 veya üzeriyle `pwsh -NoProfile -File scripts/package.ps1` komutuyla oluşturabilirsiniz. Sonuçlar `target/dist/` klasörüne yazılır.
 

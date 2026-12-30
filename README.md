@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml"><img alt="Windows and Linux CI" src="https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="Cargo.toml"><img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-5354bb"></a>
+  <a href="https://github.com/berksemerci/hackintosh-installer/releases/tag/v0.9.0"><img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-5354bb"></a>
   <img alt="Windows and Linux x86-64" src="https://img.shields.io/badge/Windows_%C2%B7_Linux-x86__64-167e83">
   <a href="https://github.com/acidanthera/OpenCorePkg/tree/1.0.8"><img alt="OpenCore 1.0.8" src="https://img.shields.io/badge/OpenCore-1.0.8-374664"></a>
   <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-405d91"></a>
@@ -24,14 +24,14 @@
 
 ## Quick start
 
-### Download a tested build
+### Download v0.9.0
 
-Open [Windows and Linux builds](https://github.com/berksemerci/hackintosh-installer/actions/workflows/ci.yml?query=branch%3Amain) while signed in to GitHub. Select a successful run that lists **Artifacts**, then download the artifact for your platform. Extract the outer ZIP to find the application archive and its SHA-256 checksum. These are temporary CI builds from `main`.
+Download the archive and matching checksum for your platform. See the [release notes](https://github.com/berksemerci/hackintosh-installer/releases/tag/v0.9.0) for verification commands and changes in this version.
 
-| Platform | Verify the inner archive in the extracted directory | Start after unpacking |
-| --- | --- | --- |
-| Windows x86-64 | In PowerShell, compare `Get-FileHash *.zip` with `Get-Content *.sha256`. | Double-click `hackintosh-installer.exe`. |
-| Linux x86-64 | Run `sha256sum -c *.sha256`. | Extract the TAR.GZ, then run `./hackintosh-installer gui` inside the application folder. |
+| Platform | Download | Checksum | Start after extracting |
+| --- | --- | --- | --- |
+| Windows x86-64 | [ZIP](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-windows-x86_64.zip.sha256) | Double-click `hackintosh-installer.exe`. |
+| Linux x86-64 | [TAR.GZ](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz) | [SHA-256](https://github.com/berksemerci/hackintosh-installer/releases/download/v0.9.0/hackintosh-installer-0.9.0-linux-x86_64.tar.gz.sha256) | Run `./hackintosh-installer gui` in the application folder. |
 
 The portable builds require `curl` for downloads and Python 3.8 or later for Apple Recovery. They include the application and license files. The app downloads OpenCore and selected packages when you prepare a draft.
 
