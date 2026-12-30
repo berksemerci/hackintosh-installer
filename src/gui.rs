@@ -142,6 +142,7 @@ struct Wizard {
     approved: bool,
     make_image: bool,
     network_boot: bool,
+    network_stack: &'static str,
     boot_url: String,
     worker: Option<Receiver<Event>>,
     status: String,
@@ -170,6 +171,7 @@ impl Default for Wizard {
             approved: false,
             make_image: false,
             network_boot: false,
+            network_stack: "firmware",
             boot_url: String::new(),
             worker: None,
             status: String::new(),
@@ -440,6 +442,7 @@ impl Wizard {
                 if let Some(address) = &network {
                     crate::bundle::arguments(address)?;
                     plan["network_boot"] = address.clone().into();
+                    plan["network_stack"] = self.network_stack.into();
                 }
                 self.start(
                     ctx,
@@ -825,18 +828,56 @@ impl Wizard {
                 self.approved = false;
             }
             if self.network_boot {
+                ui.horizontal_wrapped(|ui| {
+                    for (key, tr, en) in [
+                        ("firmware", "UEFI varsayılanı", "Firmware"),
+                        ("tls", "+ TLS", "+ TLS"),
+                        ("http", "+ DNS / HTTP / TLS", "+ DNS / HTTP / TLS"),
+                        ("full", "Tam ağ yığını", "Full stack"),
+                    ] {
+                        if ui
+                            .selectable_value(
+                                &mut self.network_stack,
+                                key,
+                                crate::lang::pick(tr, en),
+                            )
+                            .changed()
+                        {
+                            self.approved = false;
+                        }
+                    }
+                });
                 hint(
                     ui,
                     crate::lang::pick(
-                        "UEFI HTTPS desteği, güvenilen sertifika ve kablolu ağ gerekir. Adresi boş bırakırsanız önyükleme kaynağını DHCP sağlamalıdır. Adres EFI içinde saklanır. Gizli bilgi girmeyin.",
-                        "Requires UEFI HTTPS support, a trusted certificate and wired networking. Leave blank for a DHCP boot URL. The address is saved in EFI. Do not enter secrets.",
+                        "Yalnız eksik sürücüleri ekleyin. Tam profili mevcut ağ yığınıyla birlikte kullanmayın. Recovery için aynı klasörde BaseSystem.dmg ve BaseSystem.chunklist bulunmalı. Sonu / olan klasör adresi de girilebilir.",
+                        "Add only missing drivers. Avoid the full stack if one is already loaded. Serve BaseSystem.dmg and BaseSystem.chunklist together for Recovery. A directory URL ending in / also works.",
+                    ),
+                );
+                if p["compatibility"]["ethernet"]
+                    .as_array()
+                    .is_none_or(Vec::is_empty)
+                {
+                    hint(
+                        ui,
+                        crate::lang::pick(
+                            "Ethernet algılanmadı. UEFI ağ kartı desteğini kontrol edin.",
+                            "No Ethernet detected. Check UEFI NIC support.",
+                        ),
+                    );
+                }
+                hint(
+                    ui,
+                    crate::lang::pick(
+                        "UEFI ağ kartı desteği, güvenilen sertifika ve kablolu ağ gerekir. Adresi boş bırakırsanız önyükleme kaynağını DHCP sağlamalıdır. Adres EFI içinde saklanır. Gizli bilgi girmeyin.",
+                        "Requires UEFI NIC support, a trusted certificate and wired networking. Leave blank for a DHCP boot URL. The address is saved in EFI. Do not enter secrets.",
                     ),
                 );
                 let width = ui.available_width();
                 if field_box(
                     ui,
                     &mut self.boot_url,
-                    "https://boot.example.org/…",
+                    "https://boot.example.org/recovery/",
                     Glyph::Version,
                     width,
                     false,

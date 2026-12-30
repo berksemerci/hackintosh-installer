@@ -79,6 +79,18 @@ pub fn document(plan: &Value, done: &[bool; 7]) -> String {
         text(&plan["target_macos"]),
         text(&plan["advice"]["reason"])
     );
+    if let Some(address) = plan["network_boot"].as_str() {
+        let profile = plan["network_stack"].as_str().unwrap_or("firmware");
+        let source = if address == "dhcp" {
+            "DHCP"
+        } else {
+            "HTTPS URI"
+        };
+        s.push_str(&crate::local_format!(
+            "OpenNetworkBoot • {source} • {profile}\nEthernet kablosunu bağlayın ve UEFI ağ kartını etkinleştirin. OpenCore menüsünde HTTPS girdisini seçin. DHCP modunda sunucu HTTPS önyükleme adresini sağlamalı. Girdi yoksa UEFI ağ sürücülerini, TLS hatasında sertifika güvenini kontrol edin. Recovery için aynı dizinde imzalı .chunklist ve eşleşen .dmg gerekir. Recovery açılınca internet bağlantısını doğrulayın ve macOS yüklemeyi seçin.\n\n",
+            "OpenNetworkBoot • {source} • {profile}\nConnect Ethernet and enable the UEFI NIC. Select the HTTPS entry in OpenCore. In DHCP mode the server must advertise an HTTPS boot URL. Check UEFI network drivers for missing entries and certificate trust for TLS errors. Recovery requires a signed .chunklist and matching .dmg in the same directory. Once in Recovery, check internet access and select Install macOS.\n\n"
+        ));
+    }
     for f in items(&plan["advice"]["findings"]) {
         s.push_str(&format!(
             "{} — {}\n{}\n\n",

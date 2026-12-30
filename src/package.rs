@@ -136,6 +136,22 @@ pub fn prepare_with(plan: &Value, root: &Path, progress: impl Fn(&str)) -> Resul
 pub fn download(entry: &Value) -> Result<Vec<u8>> {
     let url = entry["url"].as_str().ok_or("URL")?;
 
+    // Only pinned catalog assets may cross this download boundary. Never fetch a boot URI.
+    let mut known = false;
+    for data in [
+        include_str!("../catalog.json"),
+        include_str!("../acpi.json"),
+    ] {
+        let catalog: Value = serde_json::from_str(data)?;
+        known |= catalog
+            .as_object()
+            .ok_or("catalog")?
+            .values()
+            .any(|v| v["url"] == url && v["sha256"] == entry["sha256"]);
+    }
+    if !known || !(url.ends_with(".zip") || url.ends_with(".aml")) {
+        return Err(crate::lang::pick("Katalog dışı kaynak", "Source outside catalog").into());
+    }
     let curl = if cfg!(windows) { "curl.exe" } else { "curl" };
     let output = crate::command(curl)
         .args([
@@ -294,7 +310,8 @@ mod tests {
             let network = board == "Z390";
             if network {
                 crate::bundle::check(&plan)?;
-                plan["network_boot"] = "https://boot.example.org/installer".into();
+                plan["network_boot"] = "https://boot.example.org/BaseSystem.dmg".into();
+                plan["network_stack"] = "full".into();
                 fs::write(stage.join("OpenCore.zip"), &oc)?;
             }
             for (name, v) in plan["packages"].as_object().unwrap() {
@@ -323,6 +340,17 @@ mod tests {
             let mut config = plist::Value::from_file(&path)?;
             let top = config.as_dictionary_mut().unwrap();
             assert!(!top.keys().any(|k| k.starts_with("#")));
+            let quirks = top["Booter"].as_dictionary().unwrap()["Quirks"]
+                .as_dictionary()
+                .unwrap();
+            assert_eq!(
+                quirks["SetupVirtualMap"].as_boolean(),
+                Some(board != "Z490")
+            );
+            assert_eq!(
+                quirks["ProtectUefiServices"].as_boolean(),
+                Some(matches!(board, "Z390" | "Z490"))
+            );
             let kernel = top["Kernel"].as_dictionary().unwrap();
             assert_eq!(
                 kernel["Emulate"].as_dictionary().unwrap()["DummyPowerManagement"].as_boolean(),
@@ -335,13 +363,20 @@ mod tests {
             let drivers = top["UEFI"].as_dictionary().unwrap()["Drivers"]
                 .as_array()
                 .unwrap();
-            assert_eq!(drivers.len(), if network { 3 } else { 2 });
+            assert_eq!(
+                drivers.len(),
+                if network {
+                    3 + crate::bundle::stack(&plan)?.len()
+                } else {
+                    2
+                }
+            );
             if network {
-                let driver = drivers[2].as_dictionary().unwrap();
+                let driver = drivers.last().unwrap().as_dictionary().unwrap();
                 assert_eq!(driver["Path"].as_string(), Some("OpenNetworkBoot.efi"));
                 assert_eq!(
                     driver["Arguments"].as_string(),
-                    Some("https uri=https://boot.example.org/installer")
+                    Some("https uri=https://boot.example.org/BaseSystem.dmg")
                 );
             }
             let misc = top["Misc"].as_dictionary().unwrap();

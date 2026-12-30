@@ -165,6 +165,18 @@ pub fn generate(plan: &Json, root: &Path, archive: &[u8]) -> Result<()> {
         .map(crate::bundle::arguments)
         .transpose()?;
     if network.is_some() {
+        let stack = crate::bundle::stack(plan)?;
+        if !stack.is_empty() {
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive))?;
+            for &file in stack {
+                let mut driver = zip.by_name(&format!("X64/EFI/OC/Drivers/{file}"))?;
+                let mut output = fs::File::create_new(oc.join("Drivers").join(file))?;
+                std::io::copy(&mut driver, &mut output)?;
+                drivers.push(file);
+            }
+        }
+        *section(&mut config, "Misc/Security/DmgLoading")? = "Signed".into();
+        *section(&mut config, "UEFI/ConnectDrivers")? = true.into();
         drivers.push("OpenNetworkBoot.efi");
     }
     for file in &drivers {
@@ -198,6 +210,12 @@ pub fn generate(plan: &Json, root: &Path, archive: &[u8]) -> Result<()> {
     *policy = Value::Integer((flags | 0x0020_0600).into());
     *section(&mut config, "Misc/Boot/ShowPicker")? = true.into();
     *section(&mut config, "Misc/Boot/HideAuxiliary")? = false.into();
+    if let Some(quirks) = plan["platform"]["booter_quirks"].as_object() {
+        for (key, value) in quirks {
+            *section(&mut config, &format!("Booter/Quirks/{key}"))? =
+                value.as_bool().ok_or("Booter/Quirks")?.into();
+        }
+    }
     let amd = plan["compatibility"]["cpu"]["status"] == "patch_required";
     *section(&mut config, "Kernel/Emulate/DummyPowerManagement")? = amd.into();
     *section(&mut config, "Kernel/Quirks/DisableLinkeditJettison")? = true.into();

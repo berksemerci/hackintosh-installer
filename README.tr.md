@@ -28,6 +28,22 @@ Türkçe ve İngilizce dil seçenekleri hem kurulum paketlerinde hem taşınabil
 
 ![Ayarlar](docs/settings.png)
 
+## v1.1 • Ağdan Recovery (main)
+
+Örnekteki sunucuyu aynı dizinde eşleşen `BaseSystem.dmg` ve imzalı `BaseSystem.chunklist` sunan güvenilir HTTPS sunucunuzla değiştirin. Uygulama, sonu / olan dizin adresine `BaseSystem.dmg` ekler ve sunucuya bağlanmadan adresi EFI’ye yazar. DHCP kullanıyorsanız tam HTTPS dosya adresini ağdan sağlayın.
+
+
+```sh
+hackintosh-installer bundle recovery-usb --boot-url https://boot.example.org/recovery/ --net-stack firmware
+hackintosh-installer bundle dhcp-usb --boot-url dhcp --net-stack tls
+```
+
+Önce **firmware** seçin. Yalnız TLS eksikse **tls**, mevcut IP yığınına DNS, HTTP Boot ve TLS eklemek için **http**, ağ yığını yoksa **full** kullanın. Tüm profiller HTTPS gerektirir. [UEFI sürücülerini kontrol edin](https://github.com/acidanthera/OpenCorePkg/blob/1.0.8/Platform/OpenNetworkBoot/README.md) ve aynı sürücüleri iki kez yüklemeyin.
+
+Ethernet kablosunu bağlayıp USB’den başlatın ve OpenCore menüsünde HTTPS girdisini seçin. Dosyaları OpenCore yükler ve imzayı doğrular. Recovery içinde internet bağlantısını kontrol edip kurulumu başlatın. macOS kext’leri UEFI ağ kartı sürücüsünün yerini tutmaz.
+
+Rapordaki `platform.booter_quirks` bölümünü inceleyin. Masaüstü Core 8–9. nesil Z390/B360/H310/H370 ve 10. nesil Z490/B460/H470 eşleşmelerinde bellek haritası ayarları otomatik uygulanır. Başlatmadan önce UEFI MAT desteğini kontrol edin.
+
 ## v0.9 • Kurulum sonrası EFI bakımı
 
 Windows grafik sürümü doğrudan uygulama penceresiyle açılır. Donanım taraması ve yardımcı araçlar ayrı komut penceresi açmaz. Terminalden verilen komutlar mevcut konsola bağlanır. Yalnızca komut satırı için `cargo build --release --locked --no-default-features` kullanılabilir.
@@ -77,7 +93,7 @@ install -Dm644 assets/hackintosh-installer.desktop ~/.local/share/applications/h
 ## v1.0 • OpenCore önyükleme paketi
 
 1. **EFI hazırlığı** ekranında hedef sürümü ve çıktı klasörünü seçin. Donanım eşleştiğinde aynı adımda doğrulanmış `OpenCore.img` oluşturabilirsiniz. Manuel ayarlar gerekiyorsa önce EFI taslağını inceleyin.
-2. Uygulama macOS veya DMG indirmez. Çevrimdışı kurulum için ayrı bir yükleyici gerekir. [OpenNetworkBoot](https://dortania.github.io/docs/release/Configuration.html#opennetworkboot) etkinse HTTPS adresi veya DHCP ile verilen ağ girdisi kullanılabilir. Adres EFI içinde saklanır. Gizli bilgi girmeyin. Uyumlu ağ donanımı, HTTPS destekli UEFI ve güvenilen sunucu sertifikası gerekir. OpenCore kendiliğinden Apple indirme adresi bulmaz.
+2. Uygulama macOS veya DMG indirmez. Çevrimdışı kurulum için ayrı bir yükleyici gerekir. [OpenNetworkBoot](https://dortania.github.io/docs/release/Configuration.html#opennetworkboot) etkinse HTTPS adresi veya DHCP ile verilen ağ girdisi kullanılabilir. Adres EFI içinde saklanır. Gizli bilgi girmeyin. Uyumlu ağ donanımı, UEFI ağ kartı desteği ve güvenilen sunucu sertifikası gerekir. OpenCore kendiliğinden Apple indirme adresi bulmaz.
 3. USB sayfasında taslağı seçin. Bağlı FAT32 belleğe yalnızca EFI kopyalanır. Önceden mevcut EFI korunur.
 4. ocvalidate, etkin EFI dosyaları ve SHA-256 kontrollerinin tamamlanmasını bekleyin. USB üzerinden başlayıp elinizdeki yükleyiciyi veya ağ girdisini seçin.
 

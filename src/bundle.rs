@@ -1,6 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::{Path, Result, Value, lang::pick, media, package};
 
+// Dependency order from OpenCorePkg 1.0.8 Platform/OpenNetworkBoot.
+const STACK: &[&str] = &[
+    "HiiDatabase.efi",
+    "RngDxe.efi",
+    "Hash2DxeCrypto.efi",
+    "DpcDxe.efi",
+    "SnpDxe.efi",
+    "MnpDxe.efi",
+    "TcpDxe.efi",
+    "ArpDxe.efi",
+    "Dhcp4Dxe.efi",
+    "Ip4Dxe.efi",
+    "Udp4Dxe.efi",
+    "Dhcp6Dxe.efi",
+    "Ip6Dxe.efi",
+    "Udp6Dxe.efi",
+    "DnsDxe.efi",
+    "HttpDxe.efi",
+    "HttpUtilitiesDxe.efi",
+    "HttpBootDxe.efi",
+    "TlsDxe.efi",
+];
+
+pub fn stack(plan: &Value) -> Result<&'static [&'static str]> {
+    match plan["network_stack"].as_str().unwrap_or("firmware") {
+        "firmware" => Ok(&[]),
+        "tls" => Ok(&STACK[STACK.len() - 1..]),
+        "http" => Ok(&STACK[STACK.len() - 5..]),
+        "full" => Ok(STACK),
+        _ => Err(pick("Geçersiz ağ profili", "Invalid network stack").into()),
+    }
+}
+
 pub fn arguments(input: &str) -> Result<String> {
     if input == "dhcp" {
         return Ok("https".into());
@@ -21,7 +54,12 @@ pub fn arguments(input: &str) -> Result<String> {
     if url.host().is_none() || url.path() == "/" || url.as_str() != input {
         return Err(bad.into());
     }
-    Ok(format!("https uri={input}"))
+    let suffix = if input.ends_with('/') {
+        "BaseSystem.dmg"
+    } else {
+        ""
+    };
+    Ok(format!("https uri={input}{suffix}"))
 }
 
 pub fn check(plan: &Value) -> Result<()> {
@@ -48,6 +86,7 @@ pub fn create(
     let mut plan = plan.clone();
     if let Some(value) = network {
         arguments(value)?;
+        stack(&plan)?;
         plan["network_boot"] = value.into();
     }
     package::prepare_with(&plan, root, &progress)?;
@@ -84,6 +123,30 @@ mod tests {
         ] {
             assert!(arguments(s).is_err())
         }
+    }
+    #[test]
+    fn recovery_is_only_a_boot_argument() {
+        assert_eq!(
+            arguments("https://boot.example.org/os/").unwrap(),
+            "https uri=https://boot.example.org/os/BaseSystem.dmg"
+        );
+        for ext in ["dmg", "chunklist", "zip"] {
+            let entry = serde_json::json!({"url":format!("https://boot.invalid/os/BaseSystem.{ext}"),"sha256":"0"});
+            let err = package::download(&entry).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                pick("Katalog dışı kaynak", "Source outside catalog")
+            );
+        }
+        for (name, n) in [("firmware", 0), ("tls", 1), ("http", 5), ("full", 19)] {
+            assert_eq!(
+                stack(&serde_json::json!({"network_stack":name}))
+                    .unwrap()
+                    .len(),
+                n
+            );
+        }
+        assert!(stack(&serde_json::json!({"network_stack":"unknown"})).is_err());
     }
     #[test]
     fn no_unattended_bundle_on_blocked_hardware() {

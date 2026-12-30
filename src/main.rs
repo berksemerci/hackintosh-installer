@@ -370,8 +370,8 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let help_text = crate::lang::pick(
-        "hackintosh-installer disks | format-usb <draft> --erase <SIL-kodu> (tüm disk silinir)\nhackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-kökü>\nhackintosh-installer bundle <folder> [--boot-url <https-url>] [--macos 15.0]\nhackintosh-installer gui (GUI özelliğiyle)\nhackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]",
-        "hackintosh-installer disks | format-usb <draft> --erase <SIL-code> (erases entire disk)\nhackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-root>\nhackintosh-installer bundle <folder> [--boot-url <https-url>] [--macos 15.0]\nhackintosh-installer gui (GUI builds)\nhackintosh-installer scan | analyze <report.json> | prepare <new-folder> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]",
+        "hackintosh-installer disks | format-usb <draft> --erase <SIL-kodu> (tüm disk silinir)\nhackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-kökü>\nhackintosh-installer bundle <folder> [--boot-url <https-url|dhcp> [--net-stack firmware|tls|http|full]] [--macos 15.0]\nhackintosh-installer gui (GUI özelliğiyle)\nhackintosh-installer scan | analyze <report.json> | prepare <yeni-klasör> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]",
+        "hackintosh-installer disks | format-usb <draft> --erase <SIL-code> (erases entire disk)\nhackintosh-installer drives | image <draft> <disk.img> | usb <draft> <USB-root>\nhackintosh-installer bundle <folder> [--boot-url <https-url|dhcp> [--net-stack firmware|tls|http|full]] [--macos 15.0]\nhackintosh-installer gui (GUI builds)\nhackintosh-installer scan | analyze <report.json> | prepare <new-folder> [--macos 12.1]\nhackintosh-installer validate <config.plist> [OpenCore.zip]",
     );
     let (args, mut target) = match args.as_slice() {
         [rest @ .., flag, v] if flag == "--macos" => (rest, Some(Version::parse(v)?)),
@@ -380,6 +380,12 @@ fn main() -> Result<()> {
     if let [cmd, folder, options @ ..] = args
         && cmd == "bundle"
     {
+        let (options, stack) = match options {
+            [flag, _url, option, stack] if flag == "--boot-url" && option == "--net-stack" => {
+                (&options[..2], stack.as_str())
+            }
+            _ => (options, "firmware"),
+        };
         let network = match options {
             [] => None,
             [flag, url] if flag == "--boot-url" => Some(url.as_str()),
@@ -393,7 +399,10 @@ fn main() -> Result<()> {
                 .map(Version::parse)
                 .transpose()?;
         }
-        let plan = evaluate(&hw, target)?;
+        let mut plan = evaluate(&hw, target)?;
+        if network.is_some() {
+            plan["network_stack"] = stack.into();
+        }
         bundle::create(&plan, Path::new(folder), network, |s| println!("{s}"))?;
         return Ok(());
     }

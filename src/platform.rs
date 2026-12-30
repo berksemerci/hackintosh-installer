@@ -130,7 +130,21 @@ pub fn plan(
     } else {
         json!({"status":"manual","model":null})
     };
-    Ok(json!({"chassis":chassis,"acpi":acpi,"smbios":smbios}))
+    // Apply memory-map quirks only to known desktop CPU/chipset pairs.
+    let booter = match (desktop, generation, chip) {
+        (true, 8 | 9, "Z390" | "B360" | "H310" | "H370") | (true, 10, "Z490" | "B460" | "H470") => {
+            json!({
+                "DevirtualiseMmio":true,
+                "EnableWriteUnprotector":false,
+                "RebuildAppleMemoryMap":true,
+                "SyncRuntimePermissions":true,
+                "ProtectUefiServices":chip=="Z390" || generation==10,
+                "SetupVirtualMap":generation!=10
+            })
+        }
+        _ => json!({}),
+    };
+    Ok(json!({"chassis":chassis,"acpi":acpi,"smbios":smbios,"booter_quirks":booter}))
 }
 
 fn validate_table(data: &[u8]) -> Result<()> {

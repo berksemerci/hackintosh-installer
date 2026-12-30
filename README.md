@@ -91,7 +91,7 @@ Under **EFI setup**, choose a macOS target and a new output folder. For a matchi
 
 **The v1.0 app never downloads macOS or a DMG.** Offline installation requires a separate installer you already have. The USB does not install macOS by itself.
 
-For [OpenNetworkBoot](https://dortania.github.io/docs/release/Configuration.html#opennetworkboot), enable **UEFI HTTPS network boot**. Supply an HTTPS boot URL from a trusted server or leave the field blank for a DHCP-provided boot URL. The address is stored in the EFI configuration. Never enter credentials. Firmware must support HTTPS boot, the network adapter and the server certificate. OpenCore can load an image and matching chunklist at boot from a configured source. It does not discover Apple download URLs automatically.
+For [OpenNetworkBoot](https://dortania.github.io/docs/release/Configuration.html#opennetworkboot), enable **UEFI HTTPS network boot**. Supply an HTTPS boot URL from a trusted server or leave the field blank for a DHCP-provided boot URL. The address is stored in the EFI configuration. Never enter credentials. UEFI must support the network adapter and trust the server certificate. OpenCore can load an image and matching chunklist at boot from a configured source. It does not discover Apple download URLs automatically.
 
 Under **Boot USB**, select the folder containing `report.json` and the reviewed EFI. Choose one of these methods.
 
@@ -107,6 +107,22 @@ Under **Boot USB**, select the folder containing `report.json` and the reviewed 
 Automatic formatting supports USB devices with a readable serial number, 512-byte logical sectors and a capacity of 1 GiB to 2 TiB. Windows requires administrator privileges and creates an active FAT32 partition of up to 30 GiB. On Linux, unmount all partitions on the removable device and grant write access to the device. Linux writes a verified image sized to the installation files. Remaining space stays unallocated.
 
 Wait for SHA-256 verification. Reconnect the drive. Choose the USB in the UEFI menu, then select your separate installer or configured network boot entry.
+
+### Network Recovery in v1.1 (main)
+
+Replace the example host with a trusted HTTPS server that already serves matching `BaseSystem.dmg` and signed `BaseSystem.chunklist` files. A trailing slash adds `BaseSystem.dmg` to a directory path. The app writes the URI to the EFI without contacting the server. With DHCP, advertise the full HTTPS file URI.
+
+
+```sh
+hackintosh-installer bundle recovery-usb --boot-url https://boot.example.org/recovery/ --net-stack firmware
+hackintosh-installer bundle dhcp-usb --boot-url dhcp --net-stack tls
+```
+
+Start with **firmware**. Choose **tls** if only TLS is missing, **http** to add DNS, HTTP Boot and TLS over an existing IP stack, or **full** for a missing network stack. All profiles require HTTPS. Avoid duplicate firmware drivers. See the [OpenCore driver checks](https://github.com/acidanthera/OpenCorePkg/blob/1.0.8/Platform/OpenNetworkBoot/README.md).
+
+Connect Ethernet, boot the USB and select HTTPS in OpenCore. OpenCore loads the pair and verifies the image with `DmgLoading=Signed`. Check internet access again inside Recovery before starting installation. macOS Ethernet kexts cannot supply a UEFI NIC driver.
+
+Review `platform.booter_quirks` in the report. Automatic memory map settings cover desktop Core generations 8–9 with Z390/B360/H310/H370 and generation 10 with Z490/B460/H470. Verify firmware MAT support before booting.
 
 ## EFI maintenance
 
